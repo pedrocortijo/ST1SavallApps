@@ -11,9 +11,62 @@ namespace ST1Savall.API.Controllers;
 public sealed class TiquesPesajeController(
     ApplicationDbContext context,
     TiquePesajeParser parser,
+    ArticulosSage50Service articulosSage,
     AzureDocumentIntelligenceService azureDocumentIntelligence,
     ILogger<TiquesPesajeController> logger) : ControllerBase
 {
+    [HttpGet("imagenes")]
+    public async Task<ActionResult<IEnumerable<string>>> ListarImagenes(int id, CancellationToken cancellationToken)
+    {
+        var carpeta = await CarpetaTiquesAsync(id, cancellationToken);
+        if (carpeta is null || !Directory.Exists(carpeta)) return Ok(Array.Empty<string>());
+        var nombres = new DirectoryInfo(carpeta).EnumerateFiles()
+            .Where(f => EsImagenTique(f.Name))
+            .OrderBy(f => f.CreationTimeUtc).ThenBy(f => f.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(f => f.Name).ToArray();
+        return Ok(nombres);
+    }
+
+    [HttpGet("imagenes/{nombre}")]
+    public async Task<IActionResult> ImagenPorNombre(int id, string nombre, CancellationToken cancellationToken)
+    {
+        if (nombre != Path.GetFileName(nombre) || !EsImagenTique(nombre)) return NotFound();
+        var carpeta = await CarpetaTiquesAsync(id, cancellationToken);
+        if (carpeta is null) return NotFound();
+        var ruta = Path.Combine(carpeta, nombre);
+        if (!System.IO.File.Exists(ruta)) return NotFound();
+        var tipo = Path.GetExtension(nombre).Equals(".png", StringComparison.OrdinalIgnoreCase) ? "image/png" : "image/jpeg";
+        return File(await System.IO.File.ReadAllBytesAsync(ruta, cancellationToken), tipo);
+    }
+
+    private async Task<string?> CarpetaTiquesAsync(int id, CancellationToken cancellationToken)
+    {
+        if (!await context.Solicitudes.AsNoTracking().AnyAsync(s => s.IdSolicitud == id, cancellationToken)) return null;
+        var parametro = await context.Parametros.AsNoTracking().FirstOrDefaultAsync(cancellationToken);
+        var rutaBase = !string.IsNullOrWhiteSpace(parametro?.PathImagenes) ? parametro.PathImagenes : parametro?.PathFirmas;
+        return string.IsNullOrWhiteSpace(rutaBase) ? null : Path.Combine(rutaBase, id.ToString(), "TiquesPesaje");
+    }
+
+    private static bool EsImagenTique(string nombre) =>
+        Path.GetExtension(nombre).Equals(".jpg", StringComparison.OrdinalIgnoreCase)
+        || Path.GetExtension(nombre).Equals(".jpeg", StringComparison.OrdinalIgnoreCase)
+        || Path.GetExtension(nombre).Equals(".png", StringComparison.OrdinalIgnoreCase);
+
+    [HttpGet]
+    public async Task<ActionResult<IEnumerable<SolicitudTiquePesaje>>> Listar(int id, CancellationToken cancellationToken) =>
+        await context.SolicitudTiquesPesaje.AsNoTracking().Where(t => t.IdSolicitud == id)
+            .OrderBy(t => t.FechaCreacion).ThenBy(t => t.Id).ToListAsync(cancellationToken);
+
+    [HttpGet("{idTique:int}/imagen")]
+    public async Task<IActionResult> Imagen(int id, int idTique, CancellationToken cancellationToken)
+    {
+        var tique = await context.SolicitudTiquesPesaje.AsNoTracking()
+            .FirstOrDefaultAsync(t => t.IdSolicitud == id && t.Id == idTique, cancellationToken);
+        if (tique is null || !System.IO.File.Exists(tique.RutaArchivo)) return NotFound();
+        var tipo = Path.GetExtension(tique.RutaArchivo).Equals(".png", StringComparison.OrdinalIgnoreCase) ? "image/png" : "image/jpeg";
+        return File(await System.IO.File.ReadAllBytesAsync(tique.RutaArchivo, cancellationToken), tipo);
+    }
+
     [HttpPost("analizar")]
     public async Task<ActionResult<TiquePesajeAnalisisResponse>> Analizar(
         int id, [FromBody] AnalizarTiquePesajeRequest request, CancellationToken cancellationToken)
@@ -85,6 +138,7 @@ public sealed class TiquesPesajeController(
             NombreArchivo = request.NombreArchivo?.Trim(),
             TextoOcr = textoOcr.Trim(),
             NumeroAlbaran = datos.NumeroAlbaran,
+            NumeroProducto = datos.NumeroProducto,
             Matricula = datos.Matricula,
             Fecha = datos.Fecha,
             Hora = datos.Hora,
@@ -113,6 +167,9 @@ public sealed class TiquesPesajeController(
             return BadRequest(new { message = "Revise e introduzca el número de albarán del tique." });
         if (numero.Length > 20)
             return BadRequest(new { message = "El número de albarán no puede superar 20 caracteres." });
+        var producto = request.NumeroProducto?.Trim();
+        if (!string.IsNullOrEmpty(producto) && (producto.Length > 20 || producto.Any(c => c < '0' || c > '9')))
+            return BadRequest(new { message = "El número de producto debe contener hasta 20 dígitos." });
         if (!request.Fecha.HasValue || !request.Hora.HasValue)
             return BadRequest(new { message = "Revise e introduzca la fecha y la hora del tique." });
         if (request.PesoNetoKg is null or <= 0 or > 100000)
@@ -125,6 +182,7 @@ public sealed class TiquesPesajeController(
 
         tique.IdPlanta = idPlanta;
         tique.NumeroAlbaran = numero;
+        tique.NumeroProducto = producto;
         tique.Matricula = string.IsNullOrWhiteSpace(matricula) ? null : matricula;
         tique.Fecha = request.Fecha.Value.Date;
         tique.Hora = request.Hora;
@@ -137,6 +195,11 @@ public sealed class TiquesPesajeController(
         solicitud.FechaPesaje = request.Fecha.Value.Date;
         solicitud.HoraPesaje = request.Hora;
         solicitud.KgAlbaran = request.PesoNetoKg;
+        var articulo = string.IsNullOrWhiteSpace(producto) ? null : await context.ArticulosTique.AsNoTracking()
+            .Where(x => x.NumeroProducto == producto).Select(x => x.CodigoArticuloSage).FirstOrDefaultAsync(cancellationToken);
+        if (articulo is not null && !await articulosSage.EsArticuloContenedorAsync(articulo))
+            return BadRequest(new { message = "El artículo asociado ya no es válido en Sage. Revise la asociación antes de confirmar." });
+        if (!string.IsNullOrWhiteSpace(articulo)) solicitud.TipoResiduo = articulo;
         await context.SaveChangesAsync(cancellationToken);
         return Ok(await CrearRespuestaAsync(solicitud, tique, cancellationToken));
     }
@@ -148,6 +211,7 @@ public sealed class TiquesPesajeController(
         {
             IdTiquePesaje = tique.Id,
             NumeroAlbaran = tique.NumeroAlbaran,
+            NumeroProducto = tique.NumeroProducto,
             Matricula = tique.Matricula,
             Fecha = tique.Fecha,
             Hora = tique.Hora,
@@ -155,6 +219,13 @@ public sealed class TiquesPesajeController(
             Confianza = tique.Confianza,
             TextoOcr = tique.TextoOcr
         };
+        if (!string.IsNullOrWhiteSpace(respuesta.NumeroProducto))
+        {
+            respuesta.CodigoArticuloSage = await context.ArticulosTique.AsNoTracking()
+                .Where(x => x.NumeroProducto == respuesta.NumeroProducto).Select(x => x.CodigoArticuloSage).FirstOrDefaultAsync(cancellationToken);
+            if (string.IsNullOrWhiteSpace(respuesta.CodigoArticuloSage)) respuesta.Advertencias.Add($"El producto {respuesta.NumeroProducto} no tiene artículo de Sage asociado; se conservará el residuo actual.");
+        }
+        else respuesta.Advertencias.Add("No se ha identificado el número de producto; se conservará el residuo actual.");
         if (string.IsNullOrWhiteSpace(respuesta.NumeroAlbaran)) respuesta.Advertencias.Add("No se ha identificado el número de albarán.");
         if (!respuesta.Fecha.HasValue) respuesta.Advertencias.Add("No se ha identificado la fecha.");
         if (!respuesta.Hora.HasValue) respuesta.Advertencias.Add("No se ha identificado la hora.");

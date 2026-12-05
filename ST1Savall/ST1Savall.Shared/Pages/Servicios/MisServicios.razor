@@ -4,6 +4,9 @@
 @inject HttpClient Http
 @inject AuthenticationStateProvider AuthStateProvider
 @inject NavigationManager NavigationManager
+@inject IJSRuntime JSRuntime
+@inject ST1Savall.Shared.Services.IFormFactor FormFactor
+@implements IAsyncDisposable
 
 <PageTitle>Servicios asignados</PageTitle>
 
@@ -13,28 +16,53 @@
     .servicios-asignados-titulo { font-size: 1.1rem; }
     .servicios-asignados-conductor { min-width: 220px; }
     .mis-servicios-refresh { align-self: stretch; min-height: 0; padding: 0 14px; display: inline-flex; align-items: center; justify-content: center; font-size: 0.875rem; }
-    .servicios-tablet-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
-    .servicio-tablet-card { border: 1px solid var(--bs-border-color, #d8dce1); border-left: 5px solid #0d6efd; border-radius: 12px; padding: 16px; min-height: 225px; display: flex; flex-direction: column; gap: 12px; }
-    .servicio-tablet-card .servicio-hora { font-size: 1.7rem; font-weight: 700; line-height: 1; color: #0d6efd; white-space: nowrap; }
+    .servicios-tablet-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr)); gap: 14px; }
+    .servicio-tablet-card { container-type: inline-size; min-width: 0; border: 1px solid var(--bs-border-color, #d8dce1); border-left: 5px solid #0d6efd; border-radius: 12px; padding: 16px; min-height: 225px; display: flex; flex-direction: column; gap: 12px; }
+    .servicio-tablet-card .servicio-hora { font-size: clamp(1.15rem, 5cqi, 1.7rem); font-weight: 700; line-height: 1.1; color: #0d6efd; overflow-wrap: anywhere; }
     .servicio-tablet-card .servicio-hora-fin { color: #0d6efd; }
     .servicio-tablet-card .servicio-tarea { font-size: 1rem; font-weight: 700; }
     .servicio-tablet-card .servicio-cliente { font-size: 1rem; font-weight: 600; }
     .servicio-tablet-card .servicio-direccion { font-size: .9rem; }
+    .servicio-datos { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 42%); gap: 12px; align-items: start; }
+    .servicio-detalles { display: flex; flex-direction: column; gap: 12px; min-width: 0; overflow-wrap: anywhere; }
+    .servicio-contactos { display: grid; gap: 8px; min-width: 0; }
+    .servicio-contactos-cabecera { display: flex; justify-content: flex-end; align-items: stretch; gap: 8px; min-width: 0; }
+    .servicio-contactos-cabecera .servicio-estado-badge { min-width: 0; white-space: normal; overflow-wrap: anywhere; text-align: center; }
+    .servicio-contactos .btn { text-align: right; overflow-wrap: anywhere; }
+    .servicio-acciones-contenedor { margin-top: auto; min-width: 0; }
     .servicio-estado-badge { font-size: 1.15rem; padding: .4rem .8rem; display: inline-flex; align-items: center; justify-content: center; }
     .servicio-estado-ruta-obra { background-color: #198754 !important; color: #ffffff !important; }
     .servicio-estado-ruta-planta { background-color: #f58220 !important; color: #ffffff !important; }
     .servicio-estado-ruta-finalizada { background-color: #dc3545 !important; color: #ffffff !important; }
     .servicio-estado-ruta-sin-iniciar { background-color: #fff200 !important; color: #1f1f1f !important; }
     .servicio-ruta { font-size: 1.15rem; padding: .4rem .8rem; display: inline-flex; align-items: center; justify-content: center; align-self: stretch; min-height: 0; }
-    .servicio-tablet-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: auto; }
-    .servicio-tablet-actions .btn { min-height: 44px; font-weight: 600; }
-    @@media (max-width: 700px) { .servicios-tablet-grid { grid-template-columns: 1fr; } .mis-servicios-header { align-items: stretch !important; } .mis-servicios-filtros { justify-content: flex-start; } }
+    .servicio-tablet-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .servicio-tablet-actions .btn { min-height: 44px; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+    .servicio-tablet-actions .btn:not(.servicio-accion-actual), .servicio-tablet-actions .btn:not(.servicio-accion-actual):hover, .servicio-tablet-actions .btn:not(.servicio-accion-actual):active { background-color: transparent; color: var(--bs-btn-color); }
+    @@media (max-width: 700px) { .mis-servicios-header { align-items: stretch !important; } .mis-servicios-filtros { justify-content: flex-start; } }
+    @@container (max-width: 300px) { .servicio-datos { grid-template-columns: minmax(0, 1fr); } }
 </style>
 
 <div class="container-fluid py-0">
+    @if (serviciosNuevos.Count > 0)
+    {
+        <div class="d-flex justify-content-center mb-3" role="status">
+            <div class="alert alert-warning py-2 px-3 mb-0 text-center">
+                <strong>Hay @serviciosNuevos.Count @(serviciosNuevos.Count == 1 ? "nuevo servicio asignado" : "nuevos servicios asignados") para hoy.</strong>
+                <button type="button" class="btn btn-sm btn-outline-dark ms-2" @onclick="AceptarServiciosNuevosAsync">Entendido</button>
+            </div>
+        </div>
+    }
+    @foreach (var aviso in avisosPendientes)
+    {
+        <div class="alert alert-warning d-flex align-items-center justify-content-between gap-3" role="status">
+            <div><strong>Servicio #@aviso.ServicioId:</strong> <span style="white-space: pre-wrap">@aviso.Texto</span></div>
+            <button type="button" class="btn btn-sm btn-outline-dark" @onclick="() => AceptarAvisoAsync(aviso)">Entendido</button>
+        </div>
+    }
     <div class="d-flex justify-content-between align-items-center mis-servicios-header mb-3">
         <div>
-            <div class="d-flex align-items-stretch gap-2">
+            <div class="d-flex align-items-stretch flex-wrap gap-2">
                 <label for="conductorSeleccionado" class="fw-bold text-primary mb-0 d-flex align-items-center">Conductor:</label>
                 <DxComboBox Data="@conductoresConServiciosHoy"
                             TextFieldName="Nombre"
@@ -46,11 +74,17 @@
                             InputId="conductorSeleccionado"
                             CssClass="servicios-asignados-conductor" />
                 <button class="btn btn-sm btn-outline-secondary mis-servicios-refresh" @onclick="LoadDataAsync"><i class="oi oi-reload me-1"></i>Actualizar</button>
+                @if (FormFactor.GetApplicationVersion() is { Length: > 0 } version)
+                {
+                    <span class="align-self-center small fw-bold text-nowrap" style="color: #f58220;">Ver.: @version</span>
+                }
             </div>
         </div>
     </div>
     <div class="mis-servicios-filtros d-flex flex-wrap gap-3 mb-3">
+        <div class="form-check form-switch mb-0"><input id="ocultarSinIniciar" class="form-check-input" type="checkbox" role="switch" @bind="ocultarSinIniciar" /><label class="form-check-label small" for="ocultarSinIniciar">Visualizar  iniciados</label></div>
         <div class="form-check form-switch mb-0"><input id="pendientesAnteriores" class="form-check-input" type="checkbox" role="switch" checked="@mostrarPendientesAnteriores" @onchange="CambiarPendientesAnterioresAsync" /><label class="form-check-label small" for="pendientesAnteriores">Sin finalizar anteriores</label></div>
+        <div class="form-check form-switch mb-0"><input id="serviciosManana" class="form-check-input" type="checkbox" role="switch" checked="@mostrarServiciosManana" @onchange="CambiarServiciosMananaAsync" /><label class="form-check-label small" for="serviciosManana">@(mostrarServiciosManana && ProximaFechaServicios(todasSolicitudes, conductorSeleccionadoId) is DateTime fechaProxima ? $"Próximos servicios: {fechaProxima:dd/MM/yyyy}" : "Próximos servicios")</label></div>
         <div class="form-check form-switch mb-0"><input id="verFinalizados" class="form-check-input" type="checkbox" role="switch" checked="@mostrarFinalizados" @onchange="CambiarFinalizadosAsync" /><label class="form-check-label small" for="verFinalizados">Finalizados</label></div>
     </div>
 
@@ -68,33 +102,64 @@
     }
     else if (servicios.Count == 0)
     {
-        <div class="alert alert-info">No hay servicios asignados al conductor seleccionado.</div>
+        <div class="alert alert-info">@(mostrarServiciosManana ? "No hay servicios futuros asignados al conductor seleccionado." : "No hay servicios asignados al conductor seleccionado.")</div>
+    }
+    else if (ocultarSinIniciar && !servicios.Any(s => !EsRutaSinIniciar(s)))
+    {
+        <div class="alert alert-info">No hay servicios que coincidan con el filtro seleccionado.</div>
     }
     else
     {
         <div class="servicios-tablet-grid">
-            @foreach (var servicio in servicios)
+            @foreach (var servicio in servicios.Where(s => !ocultarSinIniciar || !EsRutaSinIniciar(s)))
             {
                 <article class="servicio-tablet-card">
-                    <div class="d-flex justify-content-between align-items-start gap-2">
-                        <div class="small text-muted">Servicio #@servicio.IdSolicitud · @servicio.FechaTarea?.ToString("dd/MM/yyyy")</div>
-                        <div class="d-flex align-items-stretch gap-2">
-                            @if (ObtenerUrlRuta(servicio) is { } urlRuta)
+                    <div class="servicio-datos">
+                        <div class="servicio-detalles">
+                            <div class="small text-muted">Servicio #@servicio.IdSolicitud · @servicio.FechaTarea?.ToString("dd/MM/yyyy")</div>
+                            <div class="servicio-hora">@(servicio.FechaHoraInicioPlanificada?.ToString("HH:mm") ?? "Sin hora") <span class="servicio-hora-fin"> - @(servicio.FechaHoraFinPlanificada?.ToString("HH:mm") ?? "--:--")</span></div>
+                            <div class="servicio-tarea">@servicio.TipoTareaDescripcion</div>
+                            <div><div class="servicio-cliente">@servicio.NombreCliente</div><div class="servicio-direccion text-muted">@servicio.NombreObra</div><div class="servicio-direccion text-muted">@servicio.DireccionCliente, @servicio.PoblacionCliente</div></div>
+                        </div>
+                        <div class="servicio-contactos">
+                        <div class="servicio-contactos-cabecera">
+                            @if (!EsServicioManana(servicio) && ObtenerUrlRuta(servicio) is { } urlRuta)
                             {
                                 <a href="@urlRuta" target="_blank" rel="noopener noreferrer" class="btn btn-outline-info servicio-ruta" title="Cómo llegar desde el origen" aria-label="Cómo llegar desde el origen" @onclick:stopPropagation><i class="oi oi-map-marker"></i></a>
                             }
                             <span class="badge servicio-estado-badge @(EsRutaSinIniciar(servicio) ? "servicio-estado-ruta-sin-iniciar" : EsRutaObra(servicio) ? "servicio-estado-ruta-obra" : EsRutaPlanta(servicio) ? "servicio-estado-ruta-planta" : EsRutaFinalizada(servicio) ? "servicio-estado-ruta-finalizada" : "text-bg-secondary")">@(EsRutaSinIniciar(servicio) ? "Sin Iniciar" : EsRutaObra(servicio) ? "Ruta a Obra" : EsRutaPlanta(servicio) ? "Ruta a Planta" : EsRutaFinalizada(servicio) ? "Finalizado" : servicio.EstadoDescripcion)</span>
                         </div>
+                        @if (!EsServicioManana(servicio) && servicio.IdCliente <= 0)
+                        {
+                            @if (!string.IsNullOrWhiteSpace(servicio.TelefonoCliente))
+                            {
+                                <a class="btn btn-outline-success" href="@($"tel:{Uri.EscapeDataString(servicio.TelefonoCliente.Trim())}")" aria-label="@($"Llamar a {servicio.Encargado}: {servicio.TelefonoCliente}")"><i class="oi oi-phone me-1"></i>@if (!string.IsNullOrWhiteSpace(servicio.Encargado)) { <span>@servicio.Encargado.Trim() · </span> }@servicio.TelefonoCliente.Trim()</a>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(servicio.Movil))
+                            {
+                                <a class="btn btn-outline-success" href="@($"tel:{Uri.EscapeDataString(servicio.Movil.Trim())}")" aria-label="@($"Llamar a {servicio.Encargado}: {servicio.Movil}")"><i class="oi oi-phone me-1"></i>@if (!string.IsNullOrWhiteSpace(servicio.Encargado)) { <span>@servicio.Encargado.Trim() · </span> }@servicio.Movil.Trim()</a>
+                            }
+                        }
+                        else if (!EsServicioManana(servicio) && ContactosObra.TryGetValue(servicio.IdCliente, out var contacto) && !string.IsNullOrWhiteSpace(contacto.Telefono))
+                        {
+                            <a class="btn btn-outline-success" href="@($"tel:{Uri.EscapeDataString(contacto.Telefono)}")" aria-label="@($"Llamar a {contacto.Nombre}: {contacto.Telefono}")"><i class="oi oi-phone me-1"></i>@if (!string.IsNullOrWhiteSpace(contacto.Nombre)) { <span>@contacto.Nombre · </span> }@contacto.Telefono</a>
+                        }
+                        @if (!EsServicioManana(servicio) && servicio.IdCliente > 0 && ContactosObra.TryGetValue(servicio.IdCliente, out var contactoAlternativo) && !string.IsNullOrWhiteSpace(contactoAlternativo.TelefonoAlternativo))
+                        {
+                            <a class="btn btn-outline-success" href="@($"tel:{Uri.EscapeDataString(contactoAlternativo.TelefonoAlternativo)}")" aria-label="@($"Llamar al contacto alternativo {contactoAlternativo.NombreAlternativo}: {contactoAlternativo.TelefonoAlternativo}")"><i class="oi oi-phone me-1"></i>@(string.IsNullOrWhiteSpace(contactoAlternativo.NombreAlternativo) ? "Contacto alternativo" : contactoAlternativo.NombreAlternativo) · @contactoAlternativo.TelefonoAlternativo</a>
+                        }
+                        </div>
                     </div>
-                    <div class="servicio-hora">@(servicio.FechaHoraInicioPlanificada?.ToString("HH:mm") ?? "Sin hora") <span class="servicio-hora-fin"> - @(servicio.FechaHoraFinPlanificada?.ToString("HH:mm") ?? "--:--")</span></div>
-                    <div class="servicio-tarea">@servicio.TipoTareaDescripcion</div>
-                    <div><div class="servicio-cliente">@servicio.NombreCliente</div><div class="servicio-direccion text-muted">@servicio.NombreObra</div><div class="servicio-direccion text-muted">@servicio.DireccionCliente, @servicio.PoblacionCliente</div></div>
+                    <div class="servicio-acciones-contenedor">
                     <div class="servicio-tablet-actions">
-                        <button class="btn btn-primary" @onclick="() => OpenServicio(servicio.IdSolicitud)"><i class="oi oi-eye me-1"></i>Mostrar</button>
+                        <button class="btn btn-outline-primary" @onclick="() => OpenServicio(servicio.IdSolicitud)"><i class="oi oi-eye me-1"></i>Mostrar</button>
                         @{
                             bool sinIniciar = EsRutaSinIniciar(servicio);
                             bool rutaObra = EsRutaObra(servicio);
                             bool rutaPlanta = EsRutaPlanta(servicio);
+                            bool pendientePlanta = EsPendientePlanta(servicio);
+                            var siguiente = SiguienteServicio(servicio);
+                            bool plantaDisponible = pendientePlanta && CadenaEnPlanta(servicio);
                             bool puedeIniciarRutaObra = PuedeIniciarRutaObra(servicio);
                             bool puedeIniciarRutaPlanta = PuedeIniciarRutaPlanta(servicio);
                             bool tieneRecogida = tareasPorId.TryGetValue(servicio.IdTipoTarea, out var tareaServicio)
@@ -102,33 +167,51 @@
                             bool requiereTiqueBascula = tieneRecogida && tareaServicio.CreaAlbaran;
                             bool requiereContenedor = (sinIniciar && !puedeIniciarRutaObra)
                                 || (rutaObra && !puedeIniciarRutaPlanta);
-                            bool hayOtraRutaObra = servicioIniciadoActualId.HasValue && servicioIniciadoActualId.Value != servicio.IdSolicitud;
+                            bool hayOtraRutaObra = ServicioEnOtraObra(servicio) != null;
+                            bool destacarContenedor = requiereContenedor && (!sinIniciar || !hayOtraRutaObra);
+                            bool destacarRutaObra = sinIniciar && puedeIniciarRutaObra && !hayOtraRutaObra;
+                            bool firmaPendiente = rutaObra && puedeIniciarRutaPlanta && tareaServicio?.NoSavall != true
+                                && (string.IsNullOrWhiteSpace(servicio.FirmaPath) || string.IsNullOrWhiteSpace(servicio.FirmaNombre));
+                            bool tiquePendiente = (rutaPlanta || plantaDisponible) && requiereTiqueBascula
+                                && (string.IsNullOrWhiteSpace(servicio.TipoResiduo) || string.IsNullOrWhiteSpace(servicio.AlbaranPlanta)
+                                    || !servicio.FechaPesaje.HasValue || !servicio.KgAlbaran.HasValue || servicio.KgAlbaran.Value <= 0 || !servicio.HoraPesaje.HasValue);
+                            bool destacarSiguientePaso = (rutaObra && puedeIniciarRutaPlanta && !firmaPendiente) || ((rutaPlanta || plantaDisponible) && !tiquePendiente);
                         }
-                        <button class="btn @(sinIniciar ? "btn-outline-success" : "btn-outline-danger")"
-                                disabled="@(!sinIniciar && !rutaObra && !rutaPlanta || iniciandoServicioId == servicio.IdSolicitud || (sinIniciar && (hayOtraRutaObra || !puedeIniciarRutaObra)))"
+                        <button class="btn @(destacarRutaObra ? "btn-primary servicio-accion-actual" : sinIniciar ? "btn-outline-success" : "btn-outline-danger")"
+                                disabled="@(EsServicioManana(servicio) || !sinIniciar && !rutaObra && !rutaPlanta || iniciandoServicioId == servicio.IdSolicitud || (sinIniciar && (hayOtraRutaObra || !puedeIniciarRutaObra)))"
                                 @onclick="() => CambiarRutaObraAsync(servicio)">
                             <i class="@(sinIniciar ? "oi oi-media-play me-1" : "oi oi-x me-1")"></i>@(iniciandoServicioId == servicio.IdSolicitud ? "Actualizando..." : sinIniciar ? "Ruta a Obra" : "Cancelar")
                         </button>
-                        <button class="btn btn-outline-primary" disabled="@(!rutaObra && !rutaPlanta && !requiereContenedor || (rutaPlanta && !requiereTiqueBascula))" @onclick="() => AbrirFirma(servicio.IdSolicitud)">
-                            <i class="@(requiereContenedor ? "oi oi-list-rich me-1" : "oi oi-pencil me-1")"></i>@(requiereContenedor ? "Falta Contenedor" : rutaPlanta ? "Tique Báscula" : "Firma")
+                        <button class="btn @(destacarContenedor || firmaPendiente || tiquePendiente ? "btn-primary servicio-accion-actual" : "btn-outline-primary")" disabled="@(EsServicioManana(servicio) || !rutaObra && !rutaPlanta && !requiereContenedor && !plantaDisponible || (sinIniciar && hayOtraRutaObra) || ((rutaPlanta || pendientePlanta) && !requiereTiqueBascula))" @onclick="() => AbrirFirma(servicio.IdSolicitud)">
+                            <i class="@(requiereContenedor ? "oi oi-list-rich me-1" : "oi oi-pencil me-1")"></i>@(requiereContenedor ? "Inclu. Contenedor" : rutaPlanta || pendientePlanta ? "Tique Báscula" : "Firma")
                         </button>
-                        <button class="btn @(rutaPlanta ? "btn-outline-danger" : "btn-outline-warning")"
-                                disabled="@(!rutaObra && !rutaPlanta || (rutaObra && !puedeIniciarRutaPlanta) || finalizandoServicioId == servicio.IdSolicitud)"
+                        <button class="btn @(destacarSiguientePaso ? "btn-primary servicio-accion-actual" : rutaPlanta || pendientePlanta ? "btn-outline-danger" : "btn-outline-warning")"
+                                disabled="@(EsServicioManana(servicio) || !rutaObra && !rutaPlanta && !plantaDisponible || (rutaObra && !puedeIniciarRutaPlanta) || finalizandoServicioId == servicio.IdSolicitud)"
                                 @onclick="() => CambiarRutaPlantaAsync(servicio)">
-                            <i class="@(rutaPlanta ? "oi oi-media-stop me-1" : rutaObra ? "oi oi-map-marker me-1" : "oi oi-map-marker me-1")"></i>@(finalizandoServicioId == servicio.IdSolicitud ? "Actualizando..." : rutaPlanta ? "Finalizar" : "Ruta a Planta")
+                            <i class="@(rutaPlanta || pendientePlanta ? "oi oi-media-stop me-1" : "oi oi-map-marker me-1")"></i>@(finalizandoServicioId == servicio.IdSolicitud ? "Actualizando..." : rutaPlanta || pendientePlanta ? "Finalizar" : siguiente != null ? $"Continuar a obra #{siguiente.IdSolicitud}" : "Ruta a Planta")
                         </button>
                     </div>
-                    @if (rutaObra || (rutaPlanta && tieneRecogida))
+                    @if (!EsServicioManana(servicio) && (sinIniciar || rutaObra) && servicio.IdSolicitudAnteriorViaje is int idAnterior && todasSolicitudes.FirstOrDefault(s => s.IdSolicitud == idAnterior && s.IdConductor == servicio.IdConductor) is { } anterior && (EsPendientePlanta(anterior) || EsRutaFinalizada(anterior)))
+                    {
+                        <button class="btn btn-sm btn-outline-secondary w-100 mt-2" disabled="@(finalizandoServicioId.HasValue)" @onclick="() => PrepararVueltaAnterior(servicio)"><i class="oi oi-action-undo me-1"></i>Volver al servicio #@idAnterior</button>
+                    }
+                    @if (!EsServicioManana(servicio) && (rutaObra || (rutaPlanta && tieneRecogida)))
                     {
                         <button class="btn btn-sm btn-outline-dark w-100 mt-2 fw-semibold" @onclick="() => AbrirModalDeCaAsync(servicio.IdSolicitud, TipoDeCaParaRuta(rutaObra))">
                             <i class="oi oi-shield me-1 text-primary"></i>DeCA / Código QR
                         </button>
                     }
+                    </div>
                 </article>
             }
         </div>
     }
 </div>
+
+<DxPopup @bind-Visible="volverAnteriorVisible" HeaderText="Volver al servicio anterior" ShowFooter="true" Width="480px" HorizontalAlignment="HorizontalAlignment.Center" VerticalAlignment="VerticalAlignment.Center">
+    <BodyContentTemplate><p>El servicio actual volverá a quedar sin iniciar y el servicio anterior pasará a Ruta a Obra. ¿Desea continuar?</p></BodyContentTemplate>
+    <FooterContentTemplate><div class="d-flex justify-content-end gap-2 w-100"><DxButton Text="Cancelar" RenderStyle="ButtonRenderStyle.Secondary" Click="() => volverAnteriorVisible = false" /><DxButton Text="Volver al anterior" RenderStyle="ButtonRenderStyle.Primary" Click="ConfirmarVueltaAnteriorAsync" /></div></FooterContentTemplate>
+</DxPopup>
 
 <DxPopup @bind-Visible="mensajePopupVisible"
          HeaderText="@mensajePopupTitulo"
@@ -234,15 +317,21 @@
 @code {
     [SupplyParameterFromQuery(Name = "conductor")]
     public int? ConductorDeRetornoId { get; set; }
+    [SupplyParameterFromQuery(Name = "manana")]
+    public bool? MananaDeRetorno { get; set; }
     private readonly List<Solicitud> servicios = [];
+    private List<Solicitud> todasSolicitudes = [];
     private bool loading = true;
     private string? errorMessage, userName;
     private List<Operario> conductoresConServiciosHoy = [];
+    private Dictionary<int, (string Nombre, string Telefono, string NombreAlternativo, string TelefonoAlternativo)> ContactosObra = [];
     private List<Planta> plantas = [];
     private List<EstadoSolicitud> estadosRuta = [];
     private int? conductorSeleccionadoId;
     private bool conductorDelLogin;
     private int? servicioIniciadoActualId;
+    private int? servicioParaVolverAnterior;
+    private bool volverAnteriorVisible;
     private int? iniciandoServicioId;
     private int? finalizandoServicioId;
     private bool mensajePopupVisible;
@@ -250,6 +339,17 @@
     private string? mensajePopup;
     private bool mostrarPendientesAnteriores = true;
     private bool mostrarFinalizados;
+    private bool ocultarSinIniciar;
+    private bool mostrarServiciosManana;
+    private DateTime fechaUltimaCarga = DateTime.Today;
+    private bool EsProximoServicioAsignado(Solicitud servicio) => servicio.FechaTarea is DateTime fecha
+        && fecha.Date > DateTime.Today && fecha.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday)
+        && EsRutaSinIniciar(servicio);
+    private DateTime? ProximaFechaServicios(IEnumerable<Solicitud> solicitudes, int? conductorId) => solicitudes
+        .Where(s => s.IdConductor == conductorId && EsProximoServicioAsignado(s))
+        .Select(s => s.FechaTarea!.Value.Date)
+        .Cast<DateTime?>().Min();
+    private bool EsServicioManana(Solicitud servicio) => servicio.FechaTarea?.Date > DateTime.Today;
     private HashSet<int> tareasQueCreanAlbaran = [];
     private Dictionary<int, Tarea> tareasPorId = [];
     private bool deCaPopupVisible;
@@ -258,13 +358,118 @@
     private string? qrDeCaImagenSrc;
     private int idSolicitudDeCaActual;
     private string tipoDeCaActual = "RETIRADA";
+    private readonly CancellationTokenSource cancelacionActualizacion = new();
+    private IJSObjectReference? avisosJs;
+    private HashSet<int> serviciosNuevos = [];
+    private bool comprobandoServicios;
 
     private static string TipoDeCaParaRuta(bool rutaObra) => rutaObra ? "ENTREGA" : "RETIRADA";
 
-    protected override async Task OnInitializedAsync() => await LoadDataAsync();
+    protected override async Task OnInitializedAsync()
+    {
+        mostrarServiciosManana = MananaDeRetorno == true;
+        await LoadDataAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        avisosJs = await JSRuntime.InvokeAsync<IJSObjectReference>("import", "./_content/ST1Savall.Shared/js/avisosMisServicios.js");
+        await ComprobarNuevosAsync();
+        _ = ActualizarPeriodicamenteAsync(cancelacionActualizacion.Token);
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private sealed record AvisoServicio(int ServicioId, string Id, string Texto);
+    private List<AvisoServicio> avisosPendientes = [];
+    private async Task ComprobarAvisosAsync()
+    {
+        if (avisosJs is null || !conductorSeleccionadoId.HasValue) { avisosPendientes.Clear(); return; }
+        var vistos = await avisosJs.InvokeAsync<string[]>("leerAvisos", $"mis-servicios-avisos:{userName}:{conductorSeleccionadoId}");
+        var pendientes = new List<AvisoServicio>();
+        foreach (var servicio in servicios)
+        {
+            var texto = servicio.Observaciones ?? string.Empty;
+            var numeroAviso = 0;
+            foreach (System.Text.RegularExpressions.Match match in System.Text.RegularExpressions.Regex.Matches(texto, @"\[(?:Aviso ([0-9a-f]{32})|Aviso-Inicio)\]\r?\n([\s\S]*?)\r?\n\[(?:Fin aviso|Aviso - Fin)\]"))
+            {
+                numeroAviso++;
+                var id = match.Groups[1].Success ? match.Groups[1].Value : $"{servicio.IdSolicitud}:{numeroAviso}:{match.Groups[2].Value}";
+                if (!vistos.Contains(id)) pendientes.Add(new(servicio.IdSolicitud, id, match.Groups[2].Value));
+            }
+        }
+        avisosPendientes = pendientes;
+    }
+    private async Task AceptarAvisoAsync(AvisoServicio aviso)
+    {
+        if (avisosJs is null) return;
+        await avisosJs.InvokeVoidAsync("aceptarAviso", $"mis-servicios-avisos:{userName}:{conductorSeleccionadoId}", aviso.Id);
+        avisosPendientes.Remove(aviso);
+    }
+    private string ClaveAviso => $"mis-servicios:{userName}:{conductorSeleccionadoId}:{DateTime.Today:yyyy-MM-dd}";
+    private int[] ServiciosDeHoy() => todasSolicitudes.Where(s => s.IdConductor == conductorSeleccionadoId && s.FechaTarea?.Date == DateTime.Today).Select(s => s.IdSolicitud).ToArray();
+
+    private async Task ComprobarNuevosAsync()
+    {
+        await ComprobarAvisosAsync();
+        if (avisosJs is null || !conductorSeleccionadoId.HasValue) { serviciosNuevos.Clear(); return; }
+        var conocidos = await avisosJs.InvokeAsync<int[]?>("leer", ClaveAviso);
+        var actuales = ServiciosDeHoy();
+        if (conocidos is null)
+        {
+            await avisosJs.InvokeVoidAsync("guardar", ClaveAviso, actuales);
+            serviciosNuevos.Clear();
+        }
+        else serviciosNuevos = actuales.Except(conocidos).ToHashSet();
+    }
+
+    private async Task AceptarServiciosNuevosAsync()
+    {
+        if (avisosJs is null) return;
+        await avisosJs.InvokeVoidAsync("guardar", ClaveAviso, ServiciosDeHoy());
+        serviciosNuevos.Clear();
+    }
+
+    private async Task ActualizarPeriodicamenteAsync(CancellationToken token)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(30));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(token))
+                await InvokeAsync(async () =>
+                {
+                    if (loading || comprobandoServicios) return;
+                    if (fechaUltimaCarga != DateTime.Today) { await LoadDataAsync(); return; }
+                    if (!conductorSeleccionadoId.HasValue) return;
+                    comprobandoServicios = true;
+                    try
+                    {
+                        var nuevas = await Http.GetFromJsonAsync<List<Solicitud>>("api/solicitudes", token) ?? [];
+                        nuevas = nuevas.Where(s => !EsServicioAnulado(s)).ToList();
+                        if (servicios.Any(actual => nuevas.All(n => n.IdSolicitud != actual.IdSolicitud) || nuevas.First(n => n.IdSolicitud == actual.IdSolicitud).Observaciones != actual.Observaciones)
+                            || !nuevas.Where(s => s.IdConductor == conductorSeleccionadoId && s.FechaTarea?.Date == DateTime.Today).Select(s => s.IdSolicitud).ToHashSet().SetEquals(ServiciosDeHoy())
+                            || (mostrarServiciosManana && !nuevas.Where(s => s.IdConductor == conductorSeleccionadoId && EsProximoServicioAsignado(s) && s.FechaTarea?.Date == ProximaFechaServicios(nuevas, conductorSeleccionadoId)).Select(s => s.IdSolicitud).ToHashSet()
+                                .SetEquals(todasSolicitudes.Where(s => s.IdConductor == conductorSeleccionadoId && EsProximoServicioAsignado(s) && s.FechaTarea?.Date == ProximaFechaServicios(todasSolicitudes, conductorSeleccionadoId)).Select(s => s.IdSolicitud))))
+                            await LoadDataAsync();
+                    }
+                    catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+                    catch (HttpRequestException) { }
+                    finally { comprobandoServicios = false; StateHasChanged(); }
+                });
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        cancelacionActualizacion.Cancel();
+        if (avisosJs is not null) { try { await avisosJs.DisposeAsync(); } catch (JSDisconnectedException) { } }
+        cancelacionActualizacion.Dispose();
+    }
 
     private async Task LoadDataAsync()
     {
+        fechaUltimaCarga = DateTime.Today;
         loading = true; errorMessage = null;
         try
         {
@@ -273,6 +478,9 @@
             var token = state.User.FindFirst("token")?.Value;
             if (!string.IsNullOrWhiteSpace(token)) Http.DefaultRequestHeaders.Authorization = new("Bearer", token);
             var solicitudes = await Http.GetFromJsonAsync<List<Solicitud>>("api/solicitudes") ?? [];
+
+            var obras = await Http.GetFromJsonAsync<List<Obra>>("api/obras") ?? [];
+            ContactosObra = obras.GroupBy(o => o.IdObra).ToDictionary(g => g.Key, g => { var obra = g.First(); return (Nombre: obra.Encargado?.Trim() ?? string.Empty, Telefono: (!string.IsNullOrWhiteSpace(obra.Movil) ? obra.Movil : obra.Telefono)?.Trim() ?? string.Empty, NombreAlternativo: obra.ContactoAlternativo?.Trim() ?? string.Empty, TelefonoAlternativo: obra.TelefonoContactoAlternativo?.Trim() ?? string.Empty); });
             var operarios = await Http.GetFromJsonAsync<List<Operario>>("api/operarios") ?? [];
             var users = await Http.GetFromJsonAsync<List<ApplicationUserDto>>("api/users") ?? [];
             var tareas = await Http.GetFromJsonAsync<List<Tarea>>("api/tareas") ?? [];
@@ -281,6 +489,8 @@
             var estados = await Http.GetFromJsonAsync<List<EstadoSolicitud>>("api/estadosSolicitud") ?? [];
             plantas = await Http.GetFromJsonAsync<List<Planta>>("api/plantas") ?? [];
             estadosRuta = estados;
+            solicitudes = solicitudes.Where(s => !EsServicioAnulado(s)).ToList();
+            todasSolicitudes = solicitudes;
             var tecnicoDelLogin = users.FirstOrDefault(u => string.Equals(u.Email, userName, StringComparison.OrdinalIgnoreCase))?.Tecnico;
             var operarioDelLogin = operarios.FirstOrDefault(o => string.Equals(o.Nombre, tecnicoDelLogin, StringComparison.OrdinalIgnoreCase));
             conductorDelLogin = string.Equals(operarioDelLogin?.Cargo?.Descripcion, "Conductor", StringComparison.OrdinalIgnoreCase);
@@ -288,8 +498,10 @@
             conductoresConServiciosHoy = operarios
                 .Where(o => solicitudes.Any(s =>
                     s.IdConductor == o.IdOperario
-                    && (s.FechaTarea?.Date == DateTime.Today
-                        || (s.FechaTarea?.Date < DateTime.Today && !EsRutaFinalizada(s)))))
+                    && (mostrarServiciosManana
+                        ? EsProximoServicioAsignado(s)
+                        : s.FechaTarea?.Date == DateTime.Today
+                            || (s.FechaTarea?.Date < DateTime.Today && !EsRutaFinalizada(s)))))
                 .OrderBy(o => o.Nombre)
                 .ToList();
 
@@ -318,13 +530,13 @@
             {
                 servicios.AddRange(solicitudes.Where(s =>
                         s.IdConductor == conductorSeleccionadoId.Value
-                        && (mostrarFinalizados
+                        && (mostrarServiciosManana ? EsProximoServicioAsignado(s) && s.FechaTarea?.Date == ProximaFechaServicios(solicitudes, conductorSeleccionadoId) : (mostrarFinalizados
                             ? s.FechaTarea?.Date == DateTime.Today
                                 && EsRutaFinalizada(s)
                             : !EsRutaFinalizada(s)
                                 && (s.FechaTarea?.Date == DateTime.Today
                                     || (mostrarPendientesAnteriores
-                                        && s.FechaTarea?.Date < DateTime.Today))))
+                                        && s.FechaTarea?.Date < DateTime.Today)))))
                     .OrderBy(s => s.FechaHoraInicioPlanificada ?? DateTime.MaxValue)
                     .ThenBy(s => s.IdSolicitud));
             }
@@ -337,6 +549,7 @@
         }
         catch (Exception ex) { errorMessage = $"No se han podido cargar los servicios: {ex.Message}"; }
         finally { loading = false; }
+        if (errorMessage is null && avisosJs is not null) await ComprobarNuevosAsync();
     }
 
     private async Task CambiarPendientesAnterioresAsync(ChangeEventArgs args)
@@ -351,25 +564,39 @@
         await LoadDataAsync();
     }
 
+    private async Task CambiarServiciosMananaAsync(ChangeEventArgs args)
+    {
+        mostrarServiciosManana = args.Value is bool valor && valor;
+        await LoadDataAsync();
+    }
+
     private async Task CambiarConductorAsync(int? idConductor)
     {
         if (conductorDelLogin)
             return;
 
+        ConductorDeRetornoId = null;
         conductorSeleccionadoId = idConductor;
         await LoadDataAsync();
     }
 
-    private void OpenServicio(int id) => NavigationManager.NavigateTo(
-        conductorSeleccionadoId.HasValue
-            ? $"/servicios/mis-servicios/{id}?conductor={conductorSeleccionadoId.Value}"
-            : $"/servicios/mis-servicios/{id}");
+    private void OpenServicio(int id)
+    {
+        var parametros = new List<string>();
+        if (conductorSeleccionadoId.HasValue) parametros.Add($"conductor={conductorSeleccionadoId.Value}");
+        if (mostrarServiciosManana) parametros.Add("manana=true");
+        var consulta = parametros.Count > 0 ? "?" + string.Join("&", parametros) : string.Empty;
+        NavigationManager.NavigateTo($"/servicios/mis-servicios/{id}{consulta}");
+    }
     private void AbrirFirma(int id) => NavigationManager.NavigateTo(
         conductorSeleccionadoId.HasValue
             ? $"/servicios/mis-servicios/{id}/firma?conductor={conductorSeleccionadoId.Value}"
             : $"/servicios/mis-servicios/{id}/firma");
 
     // Compatibilidad temporal con solicitudes existentes hasta que el arranque de la API normalice EstadoServicio.
+    private bool EsServicioAnulado(Solicitud servicio) => servicio.FechaAnulacion.HasValue ||
+        (estadosRuta.FirstOrDefault(e => e.IdEstado == servicio.Estado)?.Descripcion ?? servicio.EstadoDescripcion)?.Contains("anulad", StringComparison.OrdinalIgnoreCase) == true;
+
     private EstadoServicio? ObtenerEstadoServicio(Solicitud servicio)
     {
         var estado = estadosRuta.FirstOrDefault(e => e.IdEstado == servicio.Estado);
@@ -392,12 +619,33 @@
     private bool EsRutaObra(Solicitud servicio) => ObtenerEstadoServicio(servicio) == EstadoServicio.RutaObra;
     private bool EsRutaPlanta(Solicitud servicio) => ObtenerEstadoServicio(servicio) == EstadoServicio.RutaPlanta;
     private bool EsRutaFinalizada(Solicitud servicio) => ObtenerEstadoServicio(servicio) == EstadoServicio.RutaFinalizada;
+    private Solicitud? ServicioEnOtraObra(Solicitud servicio) => todasSolicitudes.FirstOrDefault(s =>
+        s.IdConductor == servicio.IdConductor && s.IdSolicitud != servicio.IdSolicitud
+        && (EsRutaObra(s) || EsRutaPlanta(s))
+        && (servicio.IdCliente <= 0 || s.IdCliente != servicio.IdCliente));
+    private bool EsPendientePlanta(Solicitud servicio) => ObtenerEstadoServicio(servicio) == EstadoServicio.ObraTerminadaPendientePlanta;
+    private Solicitud? SiguienteServicio(Solicitud servicio) => todasSolicitudes.FirstOrDefault(s => s.IdSolicitudAnteriorViaje == servicio.IdSolicitud && !s.FechaAnulacion.HasValue);
+    private bool CadenaEnPlanta(Solicitud servicio)
+    {
+        var visitados = new HashSet<int> { servicio.IdSolicitud };
+        var siguiente = SiguienteServicio(servicio);
+        if (siguiente == null) return false;
+        while (siguiente != null && visitados.Add(siguiente.IdSolicitud))
+        {
+            var posterior = SiguienteServicio(siguiente);
+            if (posterior == null) return EsRutaPlanta(siguiente) || EsRutaFinalizada(siguiente);
+            siguiente = posterior;
+        }
+        return false;
+    }
 
     private bool PuedeIniciarRutaObra(Solicitud servicio)
     {
         if (!tareasPorId.TryGetValue(servicio.IdTipoTarea, out var tarea)) return false;
         return (!tarea.Entrega1 || !string.IsNullOrWhiteSpace(servicio.CodigoEntrega))
-            && (!tarea.Entrega2 || !string.IsNullOrWhiteSpace(servicio.CodigoAmbosEntrega));
+            && (!tarea.Entrega2 || !string.IsNullOrWhiteSpace(servicio.CodigoAmbosEntrega))
+            && (!tarea.Entrega3 || !string.IsNullOrWhiteSpace(servicio.Codigo3Entrega))
+            && (!tarea.Entrega4 || !string.IsNullOrWhiteSpace(servicio.Codigo4Entrega));
     }
 
     private bool PuedeIniciarRutaPlanta(Solicitud servicio)
@@ -428,7 +676,8 @@
         var plantaOrigen = plantas.FirstOrDefault(planta => planta.IdPlanta == servicio.IdPlantaOrigen);
         // Google interpreta esta calle como otra dirección en Benidorm. Las
         // coordenadas de la planta identifican inequívocamente su acceso real.
-        var origen = ObtenerUbicacion(plantaOrigen?.Latitud, plantaOrigen?.Longitud)
+        var origen = (servicio.IdSolicitudAnteriorViaje.HasValue ? ObtenerUbicacion(servicio.LatitudOrigen, servicio.LongitudOrigen) : null)
+            ?? ObtenerUbicacion(plantaOrigen?.Latitud, plantaOrigen?.Longitud)
             ?? ObtenerDireccion(
                 plantaOrigen?.Direccion,
                 plantaOrigen?.Poblacion,
@@ -463,8 +712,16 @@
     private Task CambiarRutaObraAsync(Solicitud servicio) =>
         EsRutaSinIniciar(servicio) ? CambiarRutaAsync(servicio.IdSolicitud, "iniciar") : EsRutaObra(servicio) ? CambiarRutaAsync(servicio.IdSolicitud, "cancelar-inicio") : CambiarRutaAsync(servicio.IdSolicitud, "cancelar-planta");
 
+    private void PrepararVueltaAnterior(Solicitud servicio) { servicioParaVolverAnterior = servicio.IdSolicitud; volverAnteriorVisible = true; }
+    private async Task ConfirmarVueltaAnteriorAsync()
+    {
+        volverAnteriorVisible = false;
+        if (servicioParaVolverAnterior is int id) await CambiarRutaAsync(id, "volver-servicio-anterior");
+        servicioParaVolverAnterior = null;
+    }
+
     private Task CambiarRutaPlantaAsync(Solicitud servicio) =>
-        EsRutaPlanta(servicio) ? CambiarFinalizacionServicioAsync(servicio) : CambiarRutaAsync(servicio.IdSolicitud, "regresar-planta");
+        EsRutaPlanta(servicio) || EsPendientePlanta(servicio) ? CambiarFinalizacionServicioAsync(servicio) : CambiarRutaAsync(servicio.IdSolicitud, SiguienteServicio(servicio) != null ? "continuar-siguiente-obra" : "regresar-planta");
 
     private async Task CambiarRutaAsync(int idSolicitud, string accion)
     {
@@ -524,10 +781,12 @@
 
     private async Task IniciarServicioAsync(int idSolicitud)
     {
-        if (servicioIniciadoActualId.HasValue && servicioIniciadoActualId.Value != idSolicitud)
+        var servicio = todasSolicitudes.FirstOrDefault(s => s.IdSolicitud == idSolicitud);
+        var otroServicio = servicio is null ? null : ServicioEnOtraObra(servicio);
+        if (otroServicio != null)
         {
             mensajePopupTitulo = "No se puede iniciar el servicio";
-            mensajePopup = $"El conductor ya tiene el servicio #{servicioIniciadoActualId.Value} iniciado y sin finalizar.{Environment.NewLine}Debe finalizarlo o cancelar su inicio antes de iniciar otro.";
+            mensajePopup = $"El conductor tiene el servicio #{otroServicio.IdSolicitud} en curso en otra obra.{Environment.NewLine}Debe finalizarlo o cancelar su inicio antes de iniciar este servicio.";
             mensajePopupVisible = true;
             return;
         }
@@ -627,10 +886,12 @@
 
     private async Task CancelarFinalizacionServicioAsync(int idSolicitud)
     {
-        if (servicioIniciadoActualId.HasValue && servicioIniciadoActualId.Value != idSolicitud)
+        var servicio = todasSolicitudes.FirstOrDefault(s => s.IdSolicitud == idSolicitud);
+        var otroServicio = servicio is null ? null : ServicioEnOtraObra(servicio);
+        if (otroServicio != null)
         {
             mensajePopupTitulo = "No se puede reanudar el servicio";
-            mensajePopup = $"El conductor ya tiene el servicio #{servicioIniciadoActualId.Value} iniciado y sin finalizar.{Environment.NewLine}Debe finalizarlo o cancelar su inicio antes de reanudar otro servicio.";
+            mensajePopup = $"El conductor tiene el servicio #{otroServicio.IdSolicitud} en curso en otra obra.{Environment.NewLine}Debe finalizarlo o cancelar su inicio antes de reanudar este servicio.";
             mensajePopupVisible = true;
             return;
         }

@@ -21,16 +21,20 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <EnableDefaultCssItems>false</EnableDefaultCssItems>
     <Nullable>enable</Nullable>
+    <DefaultItemExcludes>$(DefaultItemExcludes);bin\**\*;obj\**\*</DefaultItemExcludes>
+    <!-- La aplicación MAUI sirve estos recursos localmente; mantener siempre la
+         misma configuración evita cachés incompatibles entre Visual Studio y publish. -->
+    <CompressionEnabled>false</CompressionEnabled>
 
     <!-- Display name -->
     <ApplicationTitle>ST1Savall</ApplicationTitle>
 
     <!-- App Identifier -->
     <ApplicationId>com.companyname.st1savall</ApplicationId>
-
+  
     <!-- Versions -->
-    <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
-    <ApplicationVersion>1</ApplicationVersion>
+    <ApplicationDisplayVersion>1.6</ApplicationDisplayVersion>
+    <ApplicationVersion>7</ApplicationVersion>
 
     <!-- To develop, package, and publish an app to the Microsoft Store, see: https://aka.ms/MauiTemplateUnpackaged -->
     <WindowsPackageType>None</WindowsPackageType>
@@ -43,6 +47,23 @@
     <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'tizen'">6.5</SupportedOSPlatformVersion>
     <PackageIcon></PackageIcon>
   </PropertyGroup>
+
+  <ItemGroup>
+    <AssemblyMetadata Include="ApplicationDisplayVersion" Value="$(ApplicationDisplayVersion)" />
+  </ItemGroup>
+
+  <!-- Keep the existing Android installation's signing identity for Release updates. -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Release' and $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
+    <AndroidKeyStore>true</AndroidKeyStore>
+    <AndroidSigningKeyStore Condition="'$(AndroidSigningKeyStore)' == ''">$(USERPROFILE)\AppData\Local\Xamarin\Mono for Android\debug.keystore</AndroidSigningKeyStore>
+    <AndroidSigningKeyAlias Condition="'$(AndroidSigningKeyAlias)' == ''">androiddebugkey</AndroidSigningKeyAlias>
+    <AndroidSigningKeyPass Condition="'$(AndroidSigningKeyPass)' == ''">android</AndroidSigningKeyPass>
+    <AndroidSigningStorePass Condition="'$(AndroidSigningStorePass)' == ''">android</AndroidSigningStorePass>
+  </PropertyGroup>
+
+  <Target Name="ValidateReleaseAndroidSigningKey" BeforeTargets="_Sign" Condition="'$(Configuration)' == 'Release' and $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
+    <Error Condition="!Exists('$(AndroidSigningKeyStore)')" Text="No se encuentra la clave de firma Android: $(AndroidSigningKeyStore). Restaure la clave original antes de publicar." />
+  </Target>
 
   <ItemGroup>
     <!-- App Icon -->

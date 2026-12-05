@@ -84,6 +84,9 @@ public class TareasController : ControllerBase
             Recoger2 = tareaOrigen.Recoger2,
             Entrega1 = tareaOrigen.Entrega1,
             Entrega2 = tareaOrigen.Entrega2,
+            Entrega3 = tareaOrigen.Entrega3,
+            Entrega4 = tareaOrigen.Entrega4,
+            NoSavall = tareaOrigen.NoSavall,
             CreaAlbaran = tareaOrigen.CreaAlbaran
         };
 
@@ -108,6 +111,9 @@ public class TareasController : ControllerBase
         dbTarea.Recoger2 = tarea.Recoger2;
         dbTarea.Entrega1 = tarea.Entrega1;
         dbTarea.Entrega2 = tarea.Entrega2;
+        dbTarea.Entrega3 = tarea.Entrega3;
+        dbTarea.Entrega4 = tarea.Entrega4;
+        dbTarea.NoSavall = tarea.NoSavall;
         dbTarea.CreaAlbaran = tarea.CreaAlbaran;
 
         try

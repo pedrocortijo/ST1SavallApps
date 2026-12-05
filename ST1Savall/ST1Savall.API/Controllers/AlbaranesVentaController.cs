@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using ST1Savall.API.Data;
 using ST1Savall.API.Services;
@@ -57,6 +58,7 @@ public class AlbaranesVentaController(
             .ToDictionary(grupo => grupo.Key, grupo => grupo.First());
         var camposPorAlbaran = camposAdicionales.GroupBy(c => Clave(c.EMPRESA, c.NUMERO, c.LETRA))
             .ToDictionary(grupo => grupo.Key, grupo => (IEnumerable<CampoAdicionalDocumentoVentaSage50>)grupo.ToList());
+        var carpetaPdf = (await applicationContext.Parametros.AsNoTracking().Select(p => p.PathDocumentos).FirstOrDefaultAsync())?.Trim();
         var clientesPorCodigoErp = clientes.GroupBy(c => $"{c.Codigo}|{c.Clienteerp}")
             .ToDictionary(grupo => grupo.Key, grupo => grupo.First());
         var clientesPorCodigo = clientes.GroupBy(c => c.Codigo).ToDictionary(grupo => grupo.Key, grupo => grupo.First());
@@ -75,8 +77,24 @@ public class AlbaranesVentaController(
             direccionesPorCliente.TryGetValue($"{c.CLIENTE}|{c.ENV_CLI}", out var direccionEnvio);
             tiposIvaPorCodigo.TryGetValue(linea?.TIPO_IVA.Trim() ?? string.Empty, out var tipoIva);
             camposPorAlbaran.TryGetValue(clave, out var campos);
-            return CrearEdicion(c, linea, cliente, obra, direccionEnvio, tipoIva, campos ?? []);
+            var resultado = CrearEdicion(c, linea, cliente, obra, direccionEnvio, tipoIva, campos ?? []);
+            resultado.PdfGenerado = !string.IsNullOrWhiteSpace(carpetaPdf) && System.IO.File.Exists(Path.Combine(carpetaPdf, AlbaranPdfArchivo.Nombre(c.EMPRESA, c.LETRA, c.NUMERO)));
+            return resultado;
         }).ToList();
+    }
+
+    [Authorize]
+    [HttpGet("pdf")]
+    public async Task<IActionResult> GetPdf([FromQuery] string empresa, [FromQuery] string numero, [FromQuery] string serie)
+    {
+        if (string.IsNullOrWhiteSpace(empresa) || string.IsNullOrWhiteSpace(numero) || serie is null) return BadRequest();
+        var albaran = await context.AlbaranesVenta.AsNoTracking().FirstOrDefaultAsync(a => a.EMPRESA.Trim() == empresa.Trim() && a.NUMERO.Trim() == numero.Trim() && a.LETRA.Trim() == serie.Trim());
+        if (albaran is null) return NotFound(new { message = "No se encuentra el albarán." });
+        var carpeta = (await applicationContext.Parametros.AsNoTracking().Select(p => p.PathDocumentos).FirstOrDefaultAsync())?.Trim();
+        if (string.IsNullOrWhiteSpace(carpeta)) return NotFound(new { message = "No está configurada la carpeta de documentos." });
+        var ruta = Path.Combine(carpeta, AlbaranPdfArchivo.Nombre(albaran.EMPRESA, albaran.LETRA, albaran.NUMERO));
+        if (!System.IO.File.Exists(ruta)) return NotFound(new { message = "El PDF del albarán todavía no está generado." });
+        return File(await System.IO.File.ReadAllBytesAsync(ruta), "application/pdf");
     }
 
     [HttpGet("{empresa}/{numero}/{serie}")]
@@ -174,7 +192,11 @@ public class AlbaranesVentaController(
         var cliente = await ObtenerClienteAsync(datos.Cliente);
         var articulo = await context.Articulos.AsNoTracking().FirstAsync(a => a.Codigo == datos.Articulo);
         var calculoFiscal = await CalcularFiscalAsync(datos, cliente);
-        if (!string.IsNullOrWhiteSpace(datos.Obra))
+        var formaPagoObra = string.IsNullOrWhiteSpace(datos.Obra) ? null : await comunContext.Obras.AsNoTracking()
+            .Where(o => o.Codigo.Trim() == datos.Obra)
+            .Select(o => o.Fpag)
+            .FirstOrDefaultAsync();
+        if (string.Equals(formaPagoObra?.Trim(), "09", StringComparison.OrdinalIgnoreCase))
         {
             var saldo = await controlEntregas.ObtenerSaldoDisponibleAsync(datos.Obra, User.Identity?.Name);
             if (saldo - calculoFiscal.TotalDocumento <= 0)
@@ -372,7 +394,7 @@ public class AlbaranesVentaController(
 
         var tarifaSage = await context.Tarifas
             .FirstOrDefaultAsync(t => t.Codigo.Trim() == codigo);
-        var nombreTarifa = tarifaApp.Nombre.Trim();
+        var nombreTarifa = tarifaApp.NombreSage;
         if (tarifaSage is null)
         {
             context.Tarifas.Add(new TarifaSage50

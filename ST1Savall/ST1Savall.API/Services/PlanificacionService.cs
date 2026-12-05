@@ -16,7 +16,8 @@ public class PlanificacionService
 
     public async Task<string?> PrepararYValidarAsync(
         Solicitud solicitud,
-        IReadOnlyCollection<int>? excluirSolicitudes = null)
+        IReadOnlyCollection<int>? excluirSolicitudes = null,
+        bool omitirAvisosHorario = false)
     {
         if (!solicitud.FechaHoraInicioPlanificada.HasValue)
             return null;
@@ -46,9 +47,12 @@ public class PlanificacionService
 
         solicitud.DuracionPlanificadaMinutos = duracion;
         solicitud.FechaHoraFinPlanificada = RedondearAlIntervalo(solicitud.FechaHoraInicioPlanificada.Value.AddMinutes(duracion), redondeoHora);
-        solicitud.HoraLlegada = solicitud.FechaHoraInicioPlanificada;
-        var errorHorarioObra = await ValidarHorarioObraAsync(solicitud, solicitud.FechaHoraInicioPlanificada.Value, solicitud.FechaHoraFinPlanificada.Value);
-        if (errorHorarioObra is not null) return errorHorarioObra;
+        solicitud.HoraLlegada = solicitud.FechaHoraInicioPlanificada.Value.AddMinutes(Math.Max(0, solicitud.MinutosOrigenObra.GetValueOrDefault()));
+        if (!omitirAvisosHorario)
+        {
+            var errorHorarioObra = await ValidarHorarioObraAsync(solicitud, solicitud.HoraLlegada.Value, solicitud.HoraLlegada.Value.AddMinutes(Math.Max(0, solicitud.DuracionOperacionMinutos.GetValueOrDefault())));
+            if (errorHorarioObra is not null) return errorHorarioObra;
+        }
 
         if (!solicitud.IdConductor.HasValue)
             return "Debe seleccionar un conductor para planificar el servicio.";
@@ -58,7 +62,7 @@ public class PlanificacionService
             solicitud.FechaHoraInicioPlanificada.Value,
             solicitud.FechaHoraFinPlanificada.Value,
             solicitud.IdSolicitud,
-            excluirSolicitudes);
+            excluirSolicitudes, omitirAvisosHorario);
     }
 
     /// <summary>
@@ -122,15 +126,13 @@ public class PlanificacionService
         if (!solicitud.IdConductor.HasValue)
             return "Debe seleccionar un conductor para planificar el servicio.";
 
-        solicitud.HoraLlegada = solicitud.FechaHoraInicioPlanificada;
-        var errorHorarioObra = await ValidarHorarioObraAsync(solicitud, solicitud.FechaHoraInicioPlanificada.Value, solicitud.FechaHoraFinPlanificada.Value);
-        if (errorHorarioObra is not null) return errorHorarioObra;
+        solicitud.HoraLlegada = solicitud.FechaHoraInicioPlanificada.Value.AddMinutes(Math.Max(0, solicitud.MinutosOrigenObra.GetValueOrDefault()));
         return await ValidarDisponibilidadAsync(
             solicitud.IdConductor.Value,
             solicitud.FechaHoraInicioPlanificada.Value,
             solicitud.FechaHoraFinPlanificada.Value,
             solicitud.IdSolicitud,
-            idsLote);
+            idsLote, omitirAvisosHorario: true);
     }
 
     public async Task<string?> ValidarDisponibilidadAsync(
@@ -138,7 +140,8 @@ public class PlanificacionService
         DateTime inicio,
         DateTime fin,
         int excluirSolicitudId = 0,
-        IReadOnlyCollection<int>? excluirSolicitudes = null)
+        IReadOnlyCollection<int>? excluirSolicitudes = null,
+        bool omitirAvisosHorario = false)
     {
         if (fin <= inicio)
             return "La hora de finalización debe ser posterior a la hora de inicio.";
@@ -154,13 +157,13 @@ public class PlanificacionService
         var inicioJornada = operario.InicioJornada == TimeSpan.Zero ? new TimeSpan(8, 0, 0) : operario.InicioJornada;
         var finJornada = operario.FinJornada == TimeSpan.Zero ? new TimeSpan(17, 0, 0) : operario.FinJornada;
 
-        if (inicio.TimeOfDay < inicioJornada || fin.TimeOfDay > finJornada)
+        if (!omitirAvisosHorario && (inicio.Date != fin.Date || inicio.TimeOfDay < inicioJornada || fin.TimeOfDay > finJornada))
         {
             return $"El horario seleccionado ({inicio:HH:mm}–{fin:HH:mm}) está fuera de la jornada laboral del conductor ({inicioJornada:hh\\:mm}–{finJornada:hh\\:mm}).";
         }
 
         var pausaSolapada = ObtenerPausas(operario).FirstOrDefault(pausa => inicio.TimeOfDay < pausa.Fin && fin.TimeOfDay > pausa.Inicio);
-        if (pausaSolapada.Nombre is not null)
+        if (!omitirAvisosHorario && pausaSolapada.Nombre is not null)
             return $"El horario seleccionado coincide con el intervalo de {pausaSolapada.Nombre} del conductor ({pausaSolapada.Inicio:hh\\:mm}–{pausaSolapada.Fin:hh\\:mm}).";
 
         if (EstaInactivo(operario, inicio, fin))
@@ -180,6 +183,28 @@ public class PlanificacionService
             return "El conductor ya tiene otro servicio dentro de ese intervalo.";
 
         return null;
+    }
+
+    public async Task<List<string>> ObtenerAvisosHorarioAsync(Solicitud solicitud)
+    {
+        var avisos = new List<string>();
+        if (solicitud.FechaHoraInicioPlanificada is not { } inicio || solicitud.FechaHoraFinPlanificada is not { } fin)
+            return avisos;
+        var llegada = inicio.AddMinutes(Math.Max(0, solicitud.MinutosOrigenObra.GetValueOrDefault()));
+        var salida = llegada.AddMinutes(Math.Max(0, solicitud.DuracionOperacionMinutos.GetValueOrDefault()));
+        var avisoObra = await ValidarHorarioObraAsync(solicitud, llegada, salida);
+        if (avisoObra != null) avisos.Add(avisoObra);
+        if (solicitud.IdConductor is not { } idConductor) return avisos;
+        var operario = await _context.Operarios.AsNoTracking().FirstOrDefaultAsync(o => o.IdOperario == idConductor);
+        if (operario == null) return avisos;
+        var inicioJornada = operario.InicioJornada == TimeSpan.Zero ? new TimeSpan(8, 0, 0) : operario.InicioJornada;
+        var finJornada = operario.FinJornada == TimeSpan.Zero ? new TimeSpan(17, 0, 0) : operario.FinJornada;
+        if (inicio.Date != fin.Date || inicio.TimeOfDay < inicioJornada || fin.TimeOfDay > finJornada)
+            avisos.Add($"El horario seleccionado ({inicio:HH:mm}–{fin:HH:mm}) está fuera de la jornada laboral del conductor ({inicioJornada:hh\\:mm}–{finJornada:hh\\:mm}).");
+        foreach (var pausa in ObtenerPausas(operario))
+            if (inicio < inicio.Date + pausa.Fin && fin > inicio.Date + pausa.Inicio)
+                avisos.Add($"El horario seleccionado coincide con el intervalo de {pausa.Nombre} del conductor ({pausa.Inicio:hh\\:mm}–{pausa.Fin:hh\\:mm}).");
+        return avisos;
     }
 
     public async Task<PlanificacionHueco> BuscarSiguienteHuecoAsync(int idConductor, DateTime desde, int duracionMinutos, int excluirSolicitudId = 0)
@@ -207,6 +232,12 @@ public class PlanificacionService
         var limite = desde.AddDays(90);
         while (candidato < limite)
         {
+            if (candidato.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday)
+            {
+                candidato = candidato.Date.AddDays(candidato.DayOfWeek == DayOfWeek.Saturday ? 2 : 1) + inicioJornada;
+                continue;
+            }
+
             if (candidato.TimeOfDay < inicioJornada)
             {
                 candidato = candidato.Date + inicioJornada;
@@ -265,7 +296,7 @@ public class PlanificacionService
     {
         var horario = await ObtenerHorarioObraAsync(solicitud.IdCliente);
         if (horario is null) return null;
-        if (inicio.TimeOfDay < horario.HoraInicio || fin.TimeOfDay > horario.HoraFin)
+        if (inicio.Date != fin.Date || inicio.TimeOfDay < horario.HoraInicio || fin.TimeOfDay > horario.HoraFin)
             return $"El horario seleccionado ({inicio:HH:mm}–{fin:HH:mm}) está fuera del horario de la obra ({horario.HoraInicio:hh\\:mm}–{horario.HoraFin:hh\\:mm}).";
         return null;
     }

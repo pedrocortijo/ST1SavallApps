@@ -1,0 +1,129 @@
+@page "/informes/conciliacion-albaranes"
+@using System.Net.Http.Json
+@using ST1Savall.Shared.Data
+@inject HttpClient Http
+@inject AuthenticationStateProvider AuthStateProvider
+@inject ST1Savall.Shared.Services.IAuthService AuthService
+
+<PageTitle>Conciliar albaranes Sage</PageTitle>
+
+<style>
+    .conciliacion-grid-contenedor { display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; max-width: 100%; min-width: 0; contain: inline-size; }
+    .conciliacion-grid { width: 100%; max-width: 100%; min-width: 0; }
+</style>
+
+<div class="container-fluid py-0">
+    <h2 class="fw-bold text-primary">Conciliar albaranes Sage</h2>
+    <p class="text-muted">Busque los albaranes de planta en las observaciones de Sage y revise las coincidencias antes de asignarlas.</p>
+    <div class="row g-2 align-items-end mb-3">
+        <div class="col-6 col-md-2"><label class="form-label">Fecha de inicio</label><DxDateEdit @bind-Date="desde" /></div>
+        <div class="col-6 col-md-2"><label class="form-label">Fecha de fin</label><DxDateEdit @bind-Date="hasta" /></div>
+        <div class="col-md-auto"><button type="button" class="btn btn-primary" disabled="@ocupado" @onclick="ConsultarAsync">Buscar coincidencias</button></div>
+    </div>
+    <p class="small text-muted">Se usa la fecha del servicio; si no está informada, la fecha de solicitud. Se incluyen servicios finalizados pendientes de albarán cuya tarea genera albarán.</p>
+    <p class="small text-muted">El diagnóstico muestra el primer obstáculo detectado en los datos actuales; no es un registro de intentos anteriores. Las comprobaciones básicas no verifican todos los posibles errores de generación ni el saldo.</p>
+    @if (!string.IsNullOrEmpty(error)) { <div class="alert alert-danger" role="alert">@error</div> }
+    @if (!string.IsNullOrEmpty(mensaje)) { <div class="alert alert-success" role="status">@mensaje</div> }
+    @if (filas is not null)
+    {
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+            <span>@filas.Select(f => f.IdSolicitud).Distinct().Count() solicitudes · @filas.Count(f => f.PuedeAsignar) listas para asignar</span>
+            <button type="button" class="btn btn-success" disabled="@(ocupado || !PuedeAplicar)" @onclick="AplicarAsync">Asignar coincidencias revisadas</button>
+        </div>
+        @if (desde != consultaDesde || hasta != consultaHasta) { <div class="alert alert-warning">Las fechas han cambiado. Vuelva a buscar antes de asignar.</div> }
+        <div class="conciliacion-grid-contenedor">
+        <DxGrid Data="@filas" PageSize="100" ShowSearchBox="true" AllowSort="true" ColumnResizeMode="GridColumnResizeMode.ColumnsContainer" HorizontalScrollBarMode="ScrollBarMode.Auto" CssClass="conciliacion-grid">
+            <Columns>
+                <DxGridDataColumn FieldName="IdSolicitud" Caption="Solicitud" Width="85px" />
+                <DxGridDataColumn FieldName="FechaServicio" Caption="Fecha servicio" DisplayFormat="dd/MM/yyyy" Width="115px" />
+                <DxGridDataColumn FieldName="Cliente" Caption="Cliente" MinWidth="130" />
+                <DxGridDataColumn FieldName="Obra" Caption="Obra" MinWidth="130" />
+                <DxGridDataColumn FieldName="AlbaranPlanta" Caption="Alb. Planta" Width="105px" />
+                <DxGridDataColumn FieldName="Serie" Caption="Serie" Width="65px" />
+                <DxGridDataColumn FieldName="Numero" Caption="Número" Width="85px" />
+                <DxGridDataColumn FieldName="FechaAlbaran" Caption="Fec. Alb." DisplayFormat="dd/MM/yyyy" Width="105px" />
+                <DxGridDataColumn FieldName="Observaciones" Caption="Observaciones" MinWidth="140" />
+                <DxGridDataColumn FieldName="Estado" Caption="Resultado" MinWidth="150" />
+                <DxGridDataColumn FieldName="DiagnosticoGeneracion" Caption="Diagnóstico de generación" MinWidth="240" />
+            </Columns>
+        </DxGrid>
+        </div>
+    }
+</div>
+
+@code {
+    private DateTime desde = DateTime.Today.AddDays(-30), hasta = DateTime.Today;
+    private DateTime consultaDesde, consultaHasta;
+    private List<FilaConciliacionAlbaran>? filas;
+    private bool ocupado;
+    private string? error, mensaje;
+    private string? empresaConsultada, baseConsultada;
+    private bool PuedeAplicar => filas?.Any(f => f.PuedeAsignar) == true && desde == consultaDesde && hasta == consultaHasta;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var estado = await AuthStateProvider.GetAuthenticationStateAsync();
+        var token = estado.User.FindFirst("token")?.Value;
+        if (!string.IsNullOrWhiteSpace(token)) Http.DefaultRequestHeaders.Authorization = new("Bearer", token);
+    }
+
+    private async Task ConsultarAsync()
+    {
+        if (desde.Date > hasta.Date) { error = "La fecha de inicio no puede ser posterior a la fecha de fin."; return; }
+        ocupado = true; error = null; mensaje = null; filas = null;
+        try
+        {
+            var request = new ConsultaConciliacionAlbaranes { Desde = desde.Date, Hasta = hasta.Date };
+            using var response = await EnviarAsync("api/conciliacion-albaranes/consultar", request);
+            if (!response.IsSuccessStatusCode) { error = await ErrorAsync(response); return; }
+            var resultado = await response.Content.ReadFromJsonAsync<ResultadoConciliacionAlbaranes>();
+            filas = resultado?.Filas ?? [];
+            empresaConsultada = resultado?.Empresa; baseConsultada = resultado?.BaseDatos;
+            consultaDesde = request.Desde; consultaHasta = request.Hasta;
+        }
+        catch (Exception ex) { error = $"No se pudieron consultar los albaranes: {ex.Message}"; }
+        finally { ocupado = false; }
+    }
+
+    private async Task AplicarAsync()
+    {
+        if (!PuedeAplicar || filas is null) return;
+        ocupado = true; error = null; mensaje = null;
+        try
+        {
+            var request = new ConsultaConciliacionAlbaranes { Desde = consultaDesde, Hasta = consultaHasta, Empresa = empresaConsultada, BaseDatos = baseConsultada,
+                Asignaciones = filas.Where(f => f.PuedeAsignar).Select(f => new AsignacionAlbaran { IdSolicitud = f.IdSolicitud, AlbaranPlanta = f.AlbaranPlanta, Serie = f.Serie, Numero = f.Numero }).ToList() };
+            using var response = await EnviarAsync("api/conciliacion-albaranes/aplicar", request);
+            if (!response.IsSuccessStatusCode) { error = await ErrorAsync(response); return; }
+            var resultado = await response.Content.ReadFromJsonAsync<ResultadoConciliacionAlbaranes>();
+            filas = null;
+            mensaje = $"Se han actualizado {resultado?.Actualizadas ?? 0} solicitudes. Vuelva a buscar para revisar las restantes.";
+        }
+        catch (Exception ex) { error = $"No se pudieron asignar los albaranes: {ex.Message}"; }
+        finally { ocupado = false; }
+    }
+
+    private static async Task<string> ErrorAsync(HttpResponseMessage response)
+    {
+        if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+            return "La sesión ha caducado o no se ha podido renovar. Cierre sesión y vuelva a iniciarla para continuar.";
+        try { var error = await response.Content.ReadFromJsonAsync<ErrorApi>(); if (!string.IsNullOrWhiteSpace(error?.Message)) return error.Message; } catch { }
+        return $"Error al procesar la solicitud ({(int)response.StatusCode}).";
+    }
+
+    private async Task<HttpResponseMessage> EnviarAsync(string url, ConsultaConciliacionAlbaranes datos)
+    {
+        var estado = await AuthStateProvider.GetAuthenticationStateAsync();
+        var token = estado.User.FindFirst("token")?.Value;
+        Http.DefaultRequestHeaders.Authorization = string.IsNullOrWhiteSpace(token) ? null : new("Bearer", token);
+        var respuesta = await Http.PostAsJsonAsync(url, datos);
+        if (respuesta.StatusCode != System.Net.HttpStatusCode.Unauthorized) return respuesta;
+        respuesta.Dispose();
+        if (!await AuthService.RefreshAsync()) return new HttpResponseMessage(System.Net.HttpStatusCode.Unauthorized);
+        estado = await AuthStateProvider.GetAuthenticationStateAsync();
+        token = estado.User.FindFirst("token")?.Value;
+        Http.DefaultRequestHeaders.Authorization = string.IsNullOrWhiteSpace(token) ? null : new("Bearer", token);
+        return await Http.PostAsJsonAsync(url, datos);
+    }
+    private sealed class ErrorApi { public string? Message { get; set; } }
+}

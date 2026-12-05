@@ -40,12 +40,12 @@
         <h3>Resumen del envío</h3>
         <p>@resultados.Count(r => r.Enviado) enviados · @resultados.Count(r => !r.Enviado) no enviados o sin confirmar · @resultados.Count procesados.</p>
         <p class="text-muted">Enviado significa aceptado por SMTP; no confirma la entrega en la bandeja del destinatario. Revise los avisos antes de repetir un envío.</p>
-        <DxGrid Data="@resultados" PageSize="20" ShowSearchBox="true">
+        <DxGrid Data="@resultados" PageSize="20" ShowSearchBox="true" CssClass="w-100" HorizontalScrollBarMode="ScrollBarMode.Auto">
             <Columns>
-                <DxGridDataColumn FieldName="Albaran" Caption="Albarán" />
-                <DxGridDataColumn FieldName="Destinatario" Caption="Destinatario" />
-                <DxGridDataColumn FieldName="Enviado" Caption="Enviado" />
-                <DxGridDataColumn FieldName="Detalle" Caption="Resultado" />
+                <DxGridDataColumn FieldName="Albaran" Caption="Albarán" Width="150px" />
+                <DxGridDataColumn FieldName="Destinatario" Caption="Destinatario" Width="280px" />
+                <DxGridDataColumn FieldName="Enviado" Caption="Enviado" Width="85px" TextAlignment="GridTextAlignment.Center" />
+                <DxGridDataColumn FieldName="Detalle" Caption="Resultado" MinWidth="320" />
             </Columns>
         </DxGrid>
     </section>

@@ -425,6 +425,29 @@ html.theme-fluent-dark .obra-resumen {
     }
 }
 
+/* Los campos desactivados mantienen el mismo contraste en todos los temas. */
+input:disabled:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),
+textarea:disabled,
+select:disabled,
+.dxbl-text-edit:has(input:disabled),
+.dxbl-text-edit:has(textarea:disabled),
+.dxbl-text-edit.dxbl-disabled {
+    background-color: #b4ff9e !important;
+    color: #000 !important;
+    opacity: 1 !important;
+    -webkit-text-fill-color: #000;
+}
+
+.dxbl-text-edit:has(input:disabled) input,
+.dxbl-text-edit:has(textarea:disabled) textarea,
+.dxbl-text-edit.dxbl-disabled input,
+.dxbl-text-edit.dxbl-disabled textarea {
+    background-color: #b4ff9e !important;
+    color: #000 !important;
+    opacity: 1 !important;
+    -webkit-text-fill-color: #000;
+}
+
 .operario-inactivo,
 .operario-inactivo input,
 .operario-inactivo .dxbl-text-edit-input,
@@ -590,15 +613,25 @@ html.theme-fluent-dark .obra-resumen {
 }
 
 
-/* Distancias de regreso: contraste adaptado al tema visual. */
-.ruta-regreso {
+/* Fases de ruta en el seguimiento de camiones. */
+.ruta-obra {
+    color: #c65d00 !important;
+    font-weight: 700;
+}
+
+.ruta-planta {
     color: #198754 !important;
     font-weight: 700;
 }
 
-html.theme-blazing-dark .ruta-regreso,
-html.theme-fluent-dark .ruta-regreso {
-    color: #fd7e14 !important;
+html.theme-blazing-dark .ruta-obra,
+html.theme-fluent-dark .ruta-obra {
+    color: #ffad4d !important;
+}
+
+html.theme-blazing-dark .ruta-planta,
+html.theme-fluent-dark .ruta-planta {
+    color: #75e6a0 !important;
 }
 /* Acción DeCA: contraste legible en todos los temas. */
 .deca-regenerate-button {
@@ -637,4 +670,14 @@ html.theme-fluent-dark .deca-regenerate-button:focus-visible {
 
 .dxbl-tabs > .dxbl-tabs-tablist .dxbl-tabs-item.dxbl-active::after {
     background-color: #c96d00 !important;
+}
+
+/* Aspecto de los campos de pesaje deshabilitados en todos los temas. */
+.pesaje-inactivo .dxbl-text-edit,
+.pesaje-inactivo .dxbl-text-edit input,
+.pesaje-inactivo input:not([type="hidden"]) {
+    background-color: #b4ff9e !important;
+    color: #000 !important;
+    opacity: 1 !important;
+    -webkit-text-fill-color: #000 !important;
 }

@@ -1,5 +1,7 @@
 @inject ST1Savall.Shared.Services.IApiEndpointConfiguration ApiEndpoint
 @using ST1Savall.Shared.Pages
+@using ST1Savall.Shared.Services
+@inject IServiceProvider Services
 
 <CascadingAuthenticationState>
     @if (!ApiEndpoint.IsConfigured)
@@ -8,8 +10,27 @@
             <ConfiguracionApi />
         </LayoutView>
     }
+    else if (versionService?.Status.IsChecking == true)
+    {
+        <div class="p-5 text-center" role="status">Comprobando la versión de la aplicación…</div>
+    }
+    else if (versionService?.Status.IsUpdateRequired == true)
+    {
+        <div class="container py-5" style="max-width: 600px">
+            <h1>Actualización necesaria</h1>
+            <p>La versión instalada (@versionService.Status.CurrentVersion) es anterior a la versión mínima requerida (@versionService.Status.MinimumVersion).</p>
+            <p>Descargue e instale la versión más reciente (@versionService.Status.LatestVersion) para continuar.</p>
+            @if (!string.IsNullOrEmpty(updateError)) { <p class="alert alert-danger" role="alert">@updateError</p> }
+            <button class="btn btn-primary" @onclick="OpenUpdateAsync">Descargar actualización</button>
+            <button class="btn btn-outline-secondary ms-2" @onclick="RefreshVersionAsync">Volver a comprobar</button>
+        </div>
+    }
     else
     {
+    @if (versionService?.Status.Error is { } versionError)
+    {
+        <div class="alert alert-warning m-2" role="alert">@versionError <button class="btn btn-sm btn-outline-dark ms-2" @onclick="RefreshVersionAsync">Reintentar</button></div>
+    }
     <Router AppAssembly="typeof(Layout.MainLayout).Assembly">
         <Found Context="routeData">
             <AuthorizeRouteView RouteData="routeData" DefaultLayout="typeof(Layout.MainLayout)">
@@ -27,3 +48,25 @@
     </Router>
     }
 </CascadingAuthenticationState>
+
+@code {
+    private IApplicationVersionService? versionService;
+    private string? updateError;
+
+    protected override async Task OnInitializedAsync()
+    {
+        versionService = Services.GetService(typeof(IApplicationVersionService)) as IApplicationVersionService;
+        if (versionService is not null && ApiEndpoint.IsConfigured) await versionService.RefreshAsync();
+    }
+
+    private async Task RefreshVersionAsync()
+    {
+        if (versionService is not null) await versionService.RefreshAsync();
+    }
+
+    private async Task OpenUpdateAsync()
+    {
+        try { if (versionService is not null) await versionService.OpenUpdateAsync(); }
+        catch { updateError = "No se ha podido abrir la descarga. Compruebe la conexión con la API o la VPN."; }
+    }
+}

@@ -12,6 +12,15 @@ public class ObrasOVPController(ApplicationDbContext context) : ControllerBase
     private static readonly SemaphoreSlim SchemaLock = new(1, 1);
     private static bool schemaReady;
 
+    [HttpGet]
+    public async Task<ActionResult<List<ObrasOVP>>> GetTodas()
+    {
+        await EnsureSchemaAsync();
+        return Ok(await context.ObrasOVP.AsNoTracking()
+            .OrderByDescending(o => o.FechaInicioOVP).ThenByDescending(o => o.IdObrasOVP)
+            .ToListAsync());
+    }
+
     [HttpGet("por-obra/{idObra}")]
     public async Task<ActionResult<List<ObrasOVP>>> GetPorObra(string idObra)
     {

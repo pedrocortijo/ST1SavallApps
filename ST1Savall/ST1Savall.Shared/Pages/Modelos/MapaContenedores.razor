@@ -8,6 +8,8 @@
 
 <PageTitle>Ubicaciones de Contenedores</PageTitle>
 
+<SelectorDireccionSimilar @ref="selectorDireccion" />
+
 <div class="container-fluid py-0">
     <div class="d-flex justify-content-between align-items-center mb-4">
         <div>
@@ -74,6 +76,7 @@
 </div>
 
 @code {
+    private SelectorDireccionSimilar? selectorDireccion;
     [Parameter]
     [SupplyParameterFromQuery(Name = "lat")]
     public double? QueryLat { get; set; }
@@ -85,6 +88,10 @@
     [Parameter]
     [SupplyParameterFromQuery(Name = "address")]
     public string? QueryAddress { get; set; }
+
+    [Parameter]
+    [SupplyParameterFromQuery(Name = "poblacion")]
+    public bool EsBusquedaPoblacion { get; set; }
 
     [Parameter]
     [SupplyParameterFromQuery(Name = "title")]
@@ -106,8 +113,12 @@
     [SupplyParameterFromQuery(Name = "backUrl")]
     public string? QueryBackUrl { get; set; }
 
+    [Parameter]
+    [SupplyParameterFromQuery(Name = "retornarCoordenadas")]
+    public bool? RetornarCoordenadas { get; set; }
+
     private string PageHeaderTitle => !string.IsNullOrEmpty(QueryAddress) || (QueryLat.HasValue && QueryLon.HasValue)
-        ? $"Localización de: {QuerySerie + " (" + QueryTitle + ")" ?? "Ubicación"}"
+        ? $"Localización de: {(string.IsNullOrWhiteSpace(QuerySerie) ? QueryTitle ?? "Ubicación" : $"{QuerySerie} ({QueryTitle ?? "Contenedor"})")}"
         : "Mapa de Contenedores";
 
     private string PageHeaderSubtitle => !string.IsNullOrEmpty(QueryAddress) || (QueryLat.HasValue && QueryLon.HasValue)
@@ -128,6 +139,19 @@
         resolvedLon = lon;
         StateHasChanged();
     }
+
+    [JSInvokable]
+    public void OnGeocodingFailed(string direccion, string estado)
+    {
+        var detalle = estado == "error" ? "No se pudo consultar el servicio de búsqueda" : "No se encontró la dirección";
+        var aviso = $"{detalle}: {direccion}. No se han asignado coordenadas.";
+        errorMessage = string.IsNullOrEmpty(errorMessage) ? aviso : errorMessage + " " + aviso;
+        StateHasChanged();
+    }
+
+    [JSInvokable]
+    public Task<SugerenciaDireccion?> OnSelectGeocodingCandidate(string direccion, List<SugerenciaDireccion> opciones) =>
+        selectorDireccion is null ? Task.FromResult<SugerenciaDireccion?>(null) : selectorDireccion.ElegirAsync(direccion, opciones);
 
     [JSInvokable]
     public void OnLocationDragged(double lat, double lon)
@@ -160,6 +184,7 @@
         get
         {
             if (string.IsNullOrEmpty(QueryBackUrl)) return "/modelos/contenedores";
+            if (RetornarCoordenadas == false) return QueryBackUrl;
             var lat = resolvedLat ?? QueryLat;
             var lon = resolvedLon ?? QueryLon;
             if (lat.HasValue && lon.HasValue && (lat.Value != 0 || lon.Value != 0))
@@ -202,7 +227,6 @@
     private string BackText => !string.IsNullOrEmpty(QueryBackUrl) ? "Volver" : "Volver a Contenedores";
 
     private List<Contenedor>? contenedores;
-    private List<ArticuloSage50>? tipos;
     private List<Obra>? obras;
     private List<Solicitud>? solicitudesConContenedores;
     private bool isLoading = true;
@@ -291,6 +315,7 @@
                     Lat = QueryLat ?? 0,
                     Lon = QueryLon ?? 0,
                     Address = QueryAddress,
+                    DireccionExacta = EsBusquedaPoblacion ? null : QueryAddress?.Split(',').FirstOrDefault(),
                     Info = infoText,
                     LabelText = labelText,
                     Editable = Editable
@@ -299,7 +324,6 @@
                 return;
             }
 
-            tipos = await Http.GetFromJsonAsync<List<ArticuloSage50>>("api/articulos-sage50/contenedores");
             contenedores = await Http.GetFromJsonAsync<List<Contenedor>>("api/contenedores");
             obras = await Http.GetFromJsonAsync<List<Obra>>("api/obras");
             
@@ -327,7 +351,7 @@
                         var (lat, lon, address) = GetCoordinatesAndAddress(sol);
                         if ((lat.HasValue && lon.HasValue) || !string.IsNullOrWhiteSpace(address))
                         {
-                            var tipoDesc = tipos?.FirstOrDefault(t => string.Equals(t.Codigo, cont.CodigoArticulo, StringComparison.OrdinalIgnoreCase))?.Descripcion ?? "Contenedor";
+                            var tipoDesc = cont.Tipo?.Descripcion ?? "Contenedor";
                             var nombreObra = sol.NombreObra ?? "Sin nombre";
                             var infoText = $"<div style='font-family: inherit; font-size: 0.9rem; line-height: 1.4;'><h6 style='margin: 0 0 5px 0; color: #0e7a52; font-weight: bold;'>{tipoDesc}</h6><strong>Nº Serie:</strong> {cont.NumSerie}<br/><strong>Obra:</strong> {nombreObra}<br/><strong>Dirección:</strong> {address}</div>";
                             var labelText = $"{tipoDesc} - Serie {cont.NumSerie} - {nombreObra}";
@@ -337,6 +361,7 @@
                                 Lat = lat ?? 0, 
                                 Lon = lon ?? 0, 
                                 Address = address,
+                                DireccionExacta = address?.Split(',').FirstOrDefault(),
                                 Info = infoText,
                                 LabelText = labelText
                             });
@@ -407,7 +432,7 @@
 
         return solicitudesConContenedores
             .Where(s => CoincideNumeroSerie(s.CodigoEntrega, numeroSerie) ||
-                        CoincideNumeroSerie(s.CodigoAmbosEntrega, numeroSerie))
+                        CoincideNumeroSerie(s.CodigoAmbosEntrega, numeroSerie) || CoincideNumeroSerie(s.Codigo3Entrega, numeroSerie) || CoincideNumeroSerie(s.Codigo4Entrega, numeroSerie))
             .OrderByDescending(s => s.FechaTarea ?? s.FechaSolicitud ?? DateTime.MinValue)
             .ThenByDescending(s => s.IdSolicitud)
             .FirstOrDefault();
@@ -418,6 +443,8 @@
 
     public class MapLocation
     {
+        [System.Text.Json.Serialization.JsonPropertyName("direccionExacta")]
+        public string? DireccionExacta { get; set; }
         [System.Text.Json.Serialization.JsonPropertyName("lat")]
         public double Lat { get; set; }
 

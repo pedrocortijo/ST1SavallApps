@@ -6,6 +6,7 @@ namespace ST1Savall.Web.Services
 {
     public class FormFactor : IFormFactor
     {
+        public string? GetApplicationVersion() => null;
         public string GetFormFactor()
         {
             return "Web";

@@ -1,0 +1,78 @@
+@using ST1Savall.Shared.Data
+@inject IJSRuntime JSRuntime
+
+<DxPopup Visible="@visible" HeaderText="Ubicaciones similares" Width="min(700px, 95vw)" ShowFooter="true" CloseOnOutsideClick="false" ShowCloseButton="false">
+    <BodyContentTemplate>
+        @if (opcionPendiente is not null)
+        {
+            <p>Has seleccionado <strong>@opcionPendiente.Descripcion</strong>.</p>
+            <p>¿Deseas actualizar la dirección, la población y el código postal con los datos disponibles de esta ubicación?</p>
+        }
+        else
+        {
+        <p>No se ha encontrado la dirección exacta: <strong>@consulta</strong>.</p>
+        <p>Selecciona una ubicación solo si corresponde al lugar que buscas. Algunas opciones pueden ser aproximadas.</p>
+        <div class="list-group" style="max-height: 45vh; overflow-y: auto">
+            @foreach (var opcion in sugerencias)
+            {
+                <button type="button" class="list-group-item list-group-item-action text-start" @onclick="() => Seleccionar(opcion)">@opcion.Descripcion</button>
+            }
+        </div>
+        }
+    </BodyContentTemplate>
+    <FooterContentTemplate>
+        <button type="button" class="btn btn-secondary me-2" @onclick="Cancelar">Cancelar</button>
+        @if (opcionPendiente is not null)
+        {
+            <button type="button" class="btn btn-outline-primary me-2" @onclick="() => Confirmar(false)">Mantener datos actuales</button>
+            <button type="button" class="btn btn-primary" @onclick="() => Confirmar(true)">Actualizar datos</button>
+        }
+    </FooterContentTemplate>
+</DxPopup>
+
+@code {
+    private bool visible;
+    private string consulta = "";
+    private List<SugerenciaDireccion> sugerencias = [];
+    private TaskCompletionSource<SugerenciaDireccion?>? respuesta;
+    private SugerenciaDireccion? opcionPendiente;
+    private bool preguntarActualizacion;
+    private bool actualizarDireccion;
+
+    public async Task<ResultadoBusquedaDireccion> BuscarAsync(string direccionCompleta, string? calle, bool preguntar = false)
+    {
+        var resultado = await JSRuntime.InvokeAsync<ResultadoBusquedaDireccion>("buscarDireccionExacta", direccionCompleta, calle);
+        if (resultado is null) return new ResultadoBusquedaDireccion { Estado = "error" };
+        if (resultado.Estado != "no_encontrada" || resultado.Sugerencias.Count == 0) return resultado;
+        var elegida = await ElegirAsync(direccionCompleta, resultado.Sugerencias, preguntar);
+        return elegida is null ? resultado : new ResultadoBusquedaDireccion { Estado = "encontrada", Latitud = elegida.Latitud, Longitud = elegida.Longitud, Seleccion = elegida, ActualizarDireccion = actualizarDireccion };
+    }
+
+    public async Task<SugerenciaDireccion?> ElegirAsync(string direccion, List<SugerenciaDireccion> opciones, bool preguntar = false)
+    {
+        if (opciones.Count == 0) return null;
+        consulta = direccion;
+        sugerencias = opciones;
+        preguntarActualizacion = preguntar;
+        actualizarDireccion = false;
+        opcionPendiente = null;
+        respuesta = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        visible = true;
+        await InvokeAsync(StateHasChanged);
+        return await respuesta.Task;
+    }
+
+    private void Seleccionar(SugerenciaDireccion opcion)
+    {
+        if (preguntarActualizacion && (!string.IsNullOrWhiteSpace(opcion.Direccion) || !string.IsNullOrWhiteSpace(opcion.Poblacion) || !string.IsNullOrWhiteSpace(opcion.CodigoPostal))) opcionPendiente = opcion;
+        else Completar(opcion);
+    }
+    private void Confirmar(bool actualizar) { actualizarDireccion = actualizar; Completar(opcionPendiente); }
+    private void Cancelar() => Completar(null);
+    private void Completar(SugerenciaDireccion? opcion)
+    {
+        visible = false;
+        respuesta?.TrySetResult(opcion);
+        respuesta = null;
+    }
+}

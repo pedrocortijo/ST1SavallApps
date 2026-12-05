@@ -1,13 +1,15 @@
 @implements IAsyncDisposable
 @inject IJSRuntime JS
+@inject HttpClient Http
+@using System.Net.Http.Json
+@using ST1Savall.Shared.Data
 
-<div class="firma-resumen">
+<div class="firma-resumen @(DatosAnchos ? "firma-resumen-datos-anchos" : null)">
     <div class="firma-resumen-datos">
         <div><label class="form-label fw-bold">Nombre firmante</label><DxTextBox Text="@Nombre" ReadOnly="true" CssClass="w-100" /></div>
         <div><label class="form-label fw-bold">DNI</label><DxTextBox Text="@Dni" ReadOnly="true" CssClass="w-100" /></div>
         <div class="firma-resumen-acciones">
             <button type="button" class="btn btn-primary" disabled="@(!PuedeFirmar)" @onclick="Abrir">@(string.IsNullOrWhiteSpace(Imagen) ? "Firmar" : "Modificar firma")</button>
-            @if (!PuedeFirmar) { <span class="text-warning small">@MotivoBloqueo</span> }
         </div>
     </div>
     <div class="firma-resumen-trazo">
@@ -18,9 +20,10 @@
         }
         else
         {
-            <div class="border rounded p-3 text-muted">Sin firma disponible</div>
+            <div class="firma-vacia border rounded p-3 text-muted">Sin firma disponible</div>
         }
     </div>
+    @if (!PuedeFirmar) { <div class="firma-aviso text-warning small">@MotivoBloqueo</div> }
 </div>
 
 @if (abierto)
@@ -28,7 +31,18 @@
     <dialog @ref="dialogo" class="firma-dialogo border rounded" aria-labelledby="@tituloId">
         <h3 id="@tituloId" class="h5 text-primary border-bottom pb-3">Firma de solicitud</h3>
         <div class="row g-3">
-            <div class="col-7"><label class="form-label" for="@(tituloId + "-nombre")">Nombre firmante</label><input id="@(tituloId + "-nombre")" class="form-control" @bind="nombreTemporal" maxlength="50" disabled="@guardando" /></div>
+            <div class="col-7">
+                <label class="form-label" for="@(tituloId + "-nombre")">Nombre firmante</label>
+                <div class="input-group">
+                    <input id="@(tituloId + "-nombre")" class="form-control" value="@nombreTemporal" @oninput="CambiarNombre" maxlength="50" disabled="@guardando" placeholder="Escriba o seleccione un firmante" />
+                    <select class="form-select flex-grow-0" style="width: 42px;" aria-label="Seleccionar firmante de la obra" value="" @onchange="SeleccionarFirmante" disabled="@guardando">
+                        <option value="">Firmantes de la obra</option>
+                        @foreach (var firmante in firmantes) { <option value="@firmante.Nombre">@firmante.Nombre</option> }
+                    </select>
+                </div>
+                @if (errorFirmantes is not null) { <div class="text-danger small mt-1" role="alert">@errorFirmantes</div> }
+                else if (firmantes.Count == 0) { <div class="text-muted small mt-1">Todavía no hay firmantes registrados para esta obra.</div> }
+            </div>
             <div class="col-5"><label class="form-label" for="@(tituloId + "-dni")">DNI</label><input id="@(tituloId + "-dni")" class="form-control" @bind="dniTemporal" maxlength="25" disabled="@guardando" /></div>
             <div class="col-12"><label class="form-label">Firma</label><canvas @ref="canvas" class="firma-lienzo border rounded bg-white" style="@(guardando ? "pointer-events:none" : null)"></canvas></div>
         </div>
@@ -45,6 +59,8 @@
     [Parameter] public string? Nombre { get; set; }
     [Parameter] public string? Dni { get; set; }
     [Parameter] public string? Imagen { get; set; }
+    [Parameter] public int IdObra { get; set; }
+    [Parameter] public bool DatosAnchos { get; set; }
     [Parameter] public bool PuedeFirmar { get; set; } = true;
     [Parameter] public string MotivoBloqueo { get; set; } = "Complete los contenedores requeridos antes de firmar.";
     [Parameter] public string TextoAceptar { get; set; } = "Aceptar firma";
@@ -55,10 +71,57 @@
     private IJSObjectReference? modulo;
     private bool abierto, inicializar, listo, guardando;
     private string? nombreTemporal, dniTemporal, error;
+    private int? obraCargada;
+    private List<FirmanteObra> firmantes = [];
+    private string? errorFirmantes;
 
-    private void Abrir()
+    protected override async Task OnParametersSetAsync()
+    {
+        if (obraCargada == IdObra) return;
+        await CargarFirmantesAsync();
+    }
+
+    private async Task CargarFirmantesAsync()
+    {
+        obraCargada = IdObra;
+        firmantes = [];
+        errorFirmantes = null;
+        if (IdObra <= 0) return;
+        try { firmantes = await Http.GetFromJsonAsync<List<FirmanteObra>>($"api/solicitudes/firmantes-obra/{IdObra}") ?? []; }
+        catch (HttpRequestException ex)
+        {
+            obraCargada = null;
+            errorFirmantes = ex.StatusCode switch
+            {
+                System.Net.HttpStatusCode.NotFound => "La API conectada no dispone del histórico de firmantes. Actualice la API y reiníciela.",
+                System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden => "No hay autorización para consultar los firmantes. Vuelva a iniciar sesión.",
+                null => "No se ha podido conectar con la API para consultar los firmantes.",
+                _ => $"La API no ha podido consultar los firmantes (HTTP {(int)ex.StatusCode.Value})."
+            };
+        }
+        catch (TaskCanceledException) { obraCargada = null; errorFirmantes = "La consulta de firmantes ha tardado demasiado. Vuelva a intentarlo."; }
+        catch (System.Text.Json.JsonException) { obraCargada = null; errorFirmantes = "La API ha devuelto una respuesta de firmantes no válida."; }
+    }
+
+    private void CambiarNombre(ChangeEventArgs args)
+    {
+        nombreTemporal = args.Value?.ToString();
+        var seleccionado = firmantes.FirstOrDefault(f => string.Equals(f.Nombre.Trim(), nombreTemporal?.Trim(), StringComparison.OrdinalIgnoreCase));
+        if (seleccionado is not null) dniTemporal = seleccionado.Dni;
+    }
+
+    private void SeleccionarFirmante(ChangeEventArgs args)
+    {
+        var seleccionado = firmantes.FirstOrDefault(f => f.Nombre == args.Value?.ToString());
+        if (seleccionado is null) return;
+        nombreTemporal = seleccionado.Nombre;
+        dniTemporal = seleccionado.Dni;
+    }
+
+    private async Task Abrir()
     {
         if (!PuedeFirmar) return;
+        await CargarFirmantesAsync();
         nombreTemporal = Nombre; dniTemporal = Dni; error = null;
         abierto = inicializar = true; listo = false;
     }

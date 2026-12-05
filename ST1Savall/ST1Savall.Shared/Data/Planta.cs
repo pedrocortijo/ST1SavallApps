@@ -13,6 +13,11 @@ public class Planta
     [MaxLength(100)]
     public string? Nombre { get; set; }
 
+    [MaxLength(20)]
+    public string? Cif { get; set; }
+
+    [MaxLength(255)] public string? PathFirma { get; set; }
+
     [MaxLength(100)]
     public string? Direccion { get; set; }
 

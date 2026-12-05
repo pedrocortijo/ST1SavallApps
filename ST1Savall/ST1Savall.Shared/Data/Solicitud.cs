@@ -56,6 +56,8 @@ public class Solicitud
 
     [MaxLength(20)]
     public string? CodigoAmbosEntrega { get; set; }
+    [MaxLength(20)] public string? Codigo3Entrega { get; set; }
+    [MaxLength(20)] public string? Codigo4Entrega { get; set; }
 
     [MaxLength(20)]
     public string? CodigoAmbosRecogida { get; set; }
@@ -73,6 +75,8 @@ public class Solicitud
 
     [Column(TypeName = "varchar(max)")]
     public string? ObservacionesConductor { get; set; }
+
+    public bool ObservacionesConductorLeidas { get; set; }
 
     public string? ComentariosOficina { get; set; }
 
@@ -145,6 +149,14 @@ public class Solicitud
 
     public decimal? Latitud { get; set; }
     public decimal? Longitud { get; set; }
+    [Column(TypeName = "decimal(9,6)")] public decimal? LatitudEntrega1 { get; set; }
+    [Column(TypeName = "decimal(9,6)")] public decimal? LongitudEntrega1 { get; set; }
+    [Column(TypeName = "decimal(9,6)")] public decimal? LatitudEntrega2 { get; set; }
+    [Column(TypeName = "decimal(9,6)")] public decimal? LongitudEntrega2 { get; set; }
+    [Column(TypeName = "decimal(9,6)")] public decimal? LatitudEntrega3 { get; set; }
+    [Column(TypeName = "decimal(9,6)")] public decimal? LongitudEntrega3 { get; set; }
+    [Column(TypeName = "decimal(9,6)")] public decimal? LatitudEntrega4 { get; set; }
+    [Column(TypeName = "decimal(9,6)")] public decimal? LongitudEntrega4 { get; set; }
     public DateTime? FechaActualizacion { get; set; }
 
     public DateTime? FechaHoraInicioPlanificada { get; set; }
@@ -153,6 +165,7 @@ public class Solicitud
     public int? DuracionPlanificadaMinutos { get; set; }
     public int? DuracionViajeMinutos { get; set; }
     public int? DuracionOperacionMinutos { get; set; }
+    public int? IdSolicitudAnteriorViaje { get; set; }
 
     public int? IdPlantaOrigen { get; set; }
     public int? IdPlantaDescarga { get; set; }

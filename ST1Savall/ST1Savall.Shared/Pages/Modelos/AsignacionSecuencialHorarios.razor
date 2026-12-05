@@ -40,6 +40,17 @@
     </FooterContentTemplate>
 </DxPopup>
 
+<DxPopup @bind-Visible="mostrarAvisosHorario" HeaderText="Avisos de horario" ShowCloseButton="false" CloseOnOutsideClick="false" Width="520px">
+    <BodyContentTemplate>
+        <p style="white-space: pre-line">@mensajeAvisosHorario</p>
+        <p>¿Desea continuar y guardar la planificación?</p>
+        <div class="d-flex justify-content-end gap-2">
+            <DxButton Text="Cancelar" RenderStyle="ButtonRenderStyle.Secondary" Click="() => mostrarAvisosHorario = false" />
+            <DxButton Text="Continuar" RenderStyle="ButtonRenderStyle.Primary" Click="ContinuarGuardadoConAvisosAsync" />
+        </div>
+    </BodyContentTemplate>
+</DxPopup>
+
 <DxPopup Visible="@(!string.IsNullOrWhiteSpace(avisoDescanso))"
          VisibleChanged="@((bool visible) => { if (!visible) avisoDescanso = null; })"
          HeaderText="Horario de descanso"
@@ -115,7 +126,7 @@
             <div class="py-2 d-flex align-items-center gap-3">
                 <i class="oi oi-check text-success fs-3"></i>
                 <div>
-                    <p class="mb-0 fw-semibold">@successMessage</p>
+                    <p class="mb-0 fw-semibold" style="white-space: pre-line">@successMessage</p>
                 </div>
             </div>
         </BodyContentTemplate>
@@ -137,7 +148,7 @@
         <div class="py-2 d-flex align-items-start gap-3">
             <i class="oi oi-info text-primary fs-3 mt-1"></i>
             <div>
-                <p class="mb-2">El cálculo en cadena organizará los servicios por prioridad (Alta, Media y Baja) y optimizará su distribución en la jornada para minimizar los tiempos muertos antes del descanso y fin de jornada.</p>
+                <p class="mb-2">@(solicitudesOrdenadas.Any(s => s.IdSolicitudAnteriorViaje.HasValue) || cadenaPendiente ? "Se respetará el orden mostrado, se calcularán los tramos enlazados y se guardarán en las solicitudes junto con los horarios." : "El cálculo en cadena organizará los servicios por prioridad (Alta, Media y Baja) y optimizará su distribución en la jornada para minimizar los tiempos muertos antes del descanso y fin de jornada.")</p>
                 <p class="mb-0 fw-semibold">¿Desea continuar?</p>
             </div>
         </div>
@@ -175,13 +186,13 @@
         <DxButton Text="Entendido" RenderStyle="ButtonRenderStyle.Secondary" Click="() => avisoJornadaExcedida = null" />
     </div>
 }
-<div class="container-fluid py-0">
-    <div class="d-flex justify-content-between align-items-center mb-3">
+<div class="container-fluid py-0" style="min-width: 0; max-width: 100%;">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
         <div>
             <h2 class="fw-bold text-primary mb-1">Programación de servicios</h2>
             <p class="text-muted mb-0">Establezca el orden de ejecución y programe los servicios en cadena</p>
         </div>
-        <div class="d-flex gap-2">
+        <div class="d-flex flex-wrap gap-2">
             <NavLink href="/servicios/planificacion" class="btn btn-outline-primary btn-sm">
                 <i class="oi oi-calendar me-1"></i> Planificación
             </NavLink>
@@ -192,10 +203,10 @@
     </div>
 
     <!-- Panel de Selección de Conductor y Fecha -->
-    <div class="card shadow-sm border-0 mb-3" style="border-radius: 12px;">
+    <div class="card shadow-sm border-0 mb-3 w-100" style="border-radius: 12px; min-width: 0;">
         <div class="card-body p-3">
             <div class="row g-3 align-items-center">
-                <div class="col-md-2">
+                <div class="col-12 col-sm-6 col-lg-3">
                     <label class="form-label fw-bold text-primary mb-1">Fecha de servicio</label>
                     <DxDateEdit Date="@fechaTrabajo"
                                 DateChanged="@((DateTime val) => OnFechaTrabajoChanged(val))"
@@ -203,7 +214,7 @@
                                 Format="dd/MM/yyyy"
                                 DisplayFormat="dd/MM/yyyy" />
                 </div>
-                <div class="col-md-3">
+                <div class="col-12 col-sm-6 col-lg-4">
                     <label class="form-label fw-bold text-primary mb-1">Conductor</label>
                     <DxComboBox Data="@conductores"
                                 TextFieldName="Nombre"
@@ -214,41 +225,41 @@
                 </div>
             </div>
             <div class="row g-3 mt-1">
-                <div class="col-md">
+                <div class="col-12 col-sm-6 col-lg-4 col-xxl-2">
                     <label class="form-label fw-bold text-primary mb-1">Inicio jornada</label>
                     <DxTimeEdit Time="@horaInicioJornada"
                                 TimeChanged="@((TimeSpan val) => OnHoraInicioJornadaChanged(val))"
                                 Format="HH:mm" />
                 </div>
-                <div class="col-md">
+                <div class="col-12 col-sm-6 col-lg-4 col-xxl-2">
                     <label class="form-label fw-bold text-primary mb-1">Fin jornada</label>
                     <DxTimeEdit Time="@horaFinJornada"
                                 TimeChanged="@((TimeSpan val) => OnHoraFinJornadaChanged(val))"
                                 Format="HH:mm"
                                 DisplayFormat="HH:mm" />
                 </div>
-                <div class="col-md">
+                <div class="col-12 col-sm-6 col-lg-4 col-xxl-2">
                     <label class="form-label fw-bold text-primary mb-1">Inicio descanso</label>
                     <DxTimeEdit Time="@horaInicioDescanso"
                                 TimeChanged="@((TimeSpan? val) => OnHoraInicioDescansoChanged(val))"
                                 Format="HH:mm"
                                 DisplayFormat="HH:mm" />
                 </div>
-                <div class="col-md">
+                <div class="col-12 col-sm-6 col-lg-4 col-xxl-2">
                     <label class="form-label fw-bold text-primary mb-1">Fin descanso</label>
                     <DxTimeEdit Time="@horaFinDescanso"
                                 TimeChanged="@((TimeSpan? val) => OnHoraFinDescansoChanged(val))"
                                 Format="HH:mm"
                                 DisplayFormat="HH:mm" />
                 </div>
-                <div class="col-md">
+                <div class="col-12 col-sm-6 col-lg-4 col-xxl-2">
                     <label class="form-label fw-bold text-primary mb-1">Inicio comida</label>
                     <DxTimeEdit Time="@horaInicioComida"
                                 TimeChanged="@((TimeSpan? val) => OnHoraInicioComidaChanged(val))"
                                 Format="HH:mm"
                                 DisplayFormat="HH:mm" />
                 </div>
-                <div class="col-md">
+                <div class="col-12 col-sm-6 col-lg-4 col-xxl-2">
                     <label class="form-label fw-bold text-primary mb-1">Fin comida</label>
                     <DxTimeEdit Time="@horaFinComida"
                                 TimeChanged="@((TimeSpan? val) => OnHoraFinComidaChanged(val))"
@@ -257,7 +268,7 @@
                 </div>
             </div>
             <div class="row g-3 mt-1">
-                <div class="col-12 d-flex align-items-center justify-content-between gap-2">
+                <div class="col-12 d-flex flex-wrap align-items-center justify-content-between gap-2">
                     <DxRadioGroup Items="@opcionesVistaServicios"
                                   TValue="int"
                                   TData="OpcionVistaServicios"
@@ -266,7 +277,7 @@
                                   ValueFieldName="Valor"
                                   Value="@modoVistaServicios"
                                   ValueChanged="OnModoVistaServiciosChanged" />
-                    <div class="d-flex gap-1">
+                    <div class="d-flex flex-wrap gap-1">
                         @if (modoVistaServicios == 1)
                         {
                             <button class="btn btn-sm py-1 px-2 btn-warning text-dark fw-bold shadow-sm"
@@ -321,34 +332,35 @@
     }
     else if (modoVistaServicios == 2)
     {
-        <div class="card shadow-sm border-0 mb-4" style="border-radius: 12px;">
-            <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center border-bottom">
+        <div class="card shadow-sm border-0 mb-4 w-100" style="border-radius: 12px; min-width: 0;">
+            <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2 border-bottom">
                 <h5 class="fs-6 fw-bold text-dark mb-0">
                     <i class="oi oi-list me-2 text-primary"></i>Servicios sin asignar (@solicitudesSinAsignar.Count)
                 </h5>
                 <span class="text-muted small">Seleccione uno o varios servicios para asignarlos al conductor.</span>
             </div>
-            <div class="card-body p-0">
+            <div class="card-body p-0" style="min-width: 0;">
                 <DxGrid Data="@solicitudesSinAsignar"
                         KeyFieldName="IdSolicitud"
                         SelectedDataItems="@solicitudesSinAsignarSeleccionadas"
                         SelectedDataItemsChanged="OnSolicitudesSinAsignarSeleccionadasChanged"
-                        CssClass="w-100">
+                        CssClass="w-100"
+                        HorizontalScrollBarMode="ScrollBarMode.Auto">
                     <Columns>
                         <DxGridSelectionColumn Width="55px" />
-                        <DxGridDataColumn FieldName="NombreObra" Caption="Obra" MinWidth="220" />
-                        <DxGridDataColumn Caption="Tipo de tarea" MinWidth="180">
+                        <DxGridDataColumn FieldName="NombreObra" Caption="Obra" MinWidth="190" />
+                        <DxGridDataColumn Caption="Tipo de tarea" MinWidth="140">
                             <CellDisplayTemplate Context="context">
                                 @GetNombreTarea(((Solicitud)context.DataItem).IdTipoTarea)
                             </CellDisplayTemplate>
                         </DxGridDataColumn>
-                        <DxGridDataColumn FieldName="DireccionCliente" Caption="Dirección de la obra" MinWidth="280" />
-                        <DxGridDataColumn Caption="Cód. Postal / Población" MinWidth="210">
+                        <DxGridDataColumn FieldName="DireccionCliente" Caption="Dirección de la obra" MinWidth="220" />
+                        <DxGridDataColumn Caption="Cód. Postal / Población" MinWidth="170">
                             <CellDisplayTemplate Context="context">
                                 @TextoCodigoPostalYPoblacion((Solicitud)context.DataItem)
                             </CellDisplayTemplate>
                         </DxGridDataColumn>
-                        <DxGridDataColumn FieldName="FechaSolicitud" Caption="Fecha solicitud" DisplayFormat="dd/MM/yyyy" Width="160px" />
+                        <DxGridDataColumn FieldName="FechaSolicitud" Caption="Fecha solicitud" DisplayFormat="dd/MM/yyyy" MinWidth="120" />
                     </Columns>
                 </DxGrid>
             </div>
@@ -370,14 +382,14 @@
     }
     else
     {
-        <div class="card shadow-sm border-0 mb-4" style="border-radius: 12px;">
-            <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center border-bottom">
+        <div class="card shadow-sm border-0 mb-4 w-100" style="border-radius: 12px; min-width: 0;">
+            <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2 border-bottom">
                 <h5 class="fs-6 fw-bold text-dark mb-0">
                     <i class="oi oi-list me-2 text-primary"></i>Secuencia de la Jornada (@solicitudesOrdenadas.Count servicios)
                 </h5>
                 <span class="text-muted small">Use las flechas ▲ ▼ para cambiar el orden secuencial de atención</span>
             </div>
-            <div class="card-body p-0 table-responsive">
+            <div class="card-body p-0 table-responsive" style="min-width: 0;">
                 <table class="table table-hover align-middle mb-0" style="font-size: 0.82rem; min-width: 940px;">
                     <thead class="table-light">
                         <tr>
@@ -389,6 +401,7 @@
                             <th style="width: 82px;">Duración</th>
                             <th style="width: 116px;">Hora inicio</th>
                             <th style="width: 116px;">Hora fin</th>
+                            <th style="width: 80px;" class="text-center">Desde anterior</th>
                             <th style="width: 112px;" class="text-center">Acciones</th>
                         </tr>
                     </thead>
@@ -466,6 +479,7 @@
                                                 Format="HH:mm"
                                                 DisplayFormat="HH:mm" />
                                 </td>
+                                <td class="text-center"><input type="checkbox" checked="@item.IdSolicitudAnteriorViaje.HasValue" disabled="@((index == 0 && !item.IdSolicitudAnteriorViaje.HasValue) || calculando || guardando)" aria-label="Partir desde el servicio anterior" title="@(item.IdSolicitudAnteriorViaje.HasValue ? $"Enlazado al servicio #{item.IdSolicitudAnteriorViaje}" : "Partir desde el servicio anterior")" @onchange="e => CambiarEnlace(item, index, e)" /></td>
                                 <td class="text-center">
                                     <div class="d-flex gap-1 justify-content-center flex-nowrap">
                                         <button class="btn btn-sm btn-outline-primary py-1 px-2"
@@ -475,7 +489,8 @@
                                         </button>
                                         <button class="btn btn-sm btn-outline-success py-1 px-2"
                                                 @onclick="() => CalcularRutaIndividuoAsync(item)"
-                                                title="Calcular ruta y tiempos del tramo">
+                                                disabled="@(calculando || guardando)"
+                                                title="Calcular ruta; si está enlazado, recalcular el viaje y los horarios posteriores">
                                             <i class="oi oi-map-marker"></i>
                                         </button>
                                         <button class="btn btn-sm btn-outline-danger py-1 px-2"
@@ -530,6 +545,8 @@
     private bool mostrarConfirmacionCalculoCadena;
     private string? errorMessageInterno;
     private bool mostrarErrorPopup;
+    private bool mostrarAvisosHorario;
+    private string? mensajeAvisosHorario;
     private string? errorMessage
     {
         get => errorMessageInterno;
@@ -872,7 +889,8 @@
                     .ThenBy(s => s.IdSolicitud)
                     .ToList();
 
-                EjecutarCalculoSecuencialCadena();
+                if (!solicitudesOrdenadas.Any(s => s.IdSolicitudAnteriorViaje.HasValue))
+                    EjecutarCalculoSecuencialCadena();
                 VerificarTareasSinDefinir();
             }
         }
@@ -892,7 +910,8 @@
         var item = solicitudesOrdenadas[index];
         solicitudesOrdenadas.RemoveAt(index);
         solicitudesOrdenadas.Insert(index - 1, item);
-        EjecutarCalculoSecuencialCadena();
+        if (solicitudesOrdenadas.Any(s => s.IdSolicitudAnteriorViaje.HasValue)) { cadenaPendiente = true; errorMessage = "Ha cambiado el orden: revise los enlaces y vuelva a calcular la cadena."; }
+        else EjecutarCalculoSecuencialCadena();
     }
 
     private void MoverAbajo(int index)
@@ -901,18 +920,31 @@
         var item = solicitudesOrdenadas[index];
         solicitudesOrdenadas.RemoveAt(index);
         solicitudesOrdenadas.Insert(index + 1, item);
-        EjecutarCalculoSecuencialCadena();
+        if (solicitudesOrdenadas.Any(s => s.IdSolicitudAnteriorViaje.HasValue)) { cadenaPendiente = true; errorMessage = "Ha cambiado el orden: revise los enlaces y vuelva a calcular la cadena."; }
+        else EjecutarCalculoSecuencialCadena();
     }
 
-    private void EjecutarCalculoSecuencialCadena()
+    private bool cadenaPendiente;
+    private bool guardarRutasCalculadas;
+    private HashSet<int> rutasCalculadasIds = new();
+    private void CambiarEnlace(Solicitud item, int index, ChangeEventArgs e)
+    {
+        item.IdSolicitudAnteriorViaje = e.Value is true && index > 0 ? solicitudesOrdenadas[index - 1].IdSolicitud : null;
+        cadenaPendiente = true;
+        guardarRutasCalculadas = false;
+    }
+
+    private void EjecutarCalculoSecuencialCadena(int desdeIndice = 0)
     {
         if (solicitudesOrdenadas.Count == 0) return;
 
         avisoJornadaExcedida = null;
-        DateTime currentStart = RedondearAIntervaloConfigurado(fechaTrabajo.Date + horaInicioJornada);
+        DateTime currentStart = desdeIndice > 0
+            ? solicitudesOrdenadas[desdeIndice - 1].FechaHoraFinPlanificada ?? solicitudesOrdenadas[desdeIndice].FechaHoraInicioPlanificada ?? fechaTrabajo.Date + horaInicioJornada
+            : RedondearAIntervaloConfigurado(fechaTrabajo.Date + horaInicioJornada);
         var parametro = parametrosList?.FirstOrDefault();
 
-        for (int i = 0; i < solicitudesOrdenadas.Count; i++)
+        for (int i = desdeIndice; i < solicitudesOrdenadas.Count; i++)
         {
             var item = solicitudesOrdenadas[i];
             int duracionOp = item.DuracionPlanificadaMinutos.GetValueOrDefault(60);
@@ -930,16 +962,60 @@
         }
     }
 
-    private async Task CalcularHorariosEnCadenaAsync()
+    private async Task CalcularHorariosEnCadenaAsync(Solicitud? servicio = null)
     {
         if (solicitudesOrdenadas.Count == 0) return;
 
         try
         {
             calculando = true;
-            solicitudesOrdenadas = OptimizarOrdenParaBloques(solicitudesOrdenadas);
-            EjecutarCalculoSecuencialCadena();
-            successMessage = $"Horarios calculados y optimizados en cadena para {solicitudesOrdenadas.Count} servicios.";
+            var inicio = 0;
+            var seleccion = solicitudesOrdenadas;
+            if (servicio != null && !cadenaPendiente)
+            {
+                inicio = solicitudesOrdenadas.FindIndex(s => s.IdSolicitud == servicio.IdSolicitud);
+                while (inicio > 0 && solicitudesOrdenadas[inicio].IdSolicitudAnteriorViaje == solicitudesOrdenadas[inicio - 1].IdSolicitud) inicio--;
+                var fin = inicio;
+                while (fin + 1 < solicitudesOrdenadas.Count && solicitudesOrdenadas[fin + 1].IdSolicitudAnteriorViaje == solicitudesOrdenadas[fin].IdSolicitud) fin++;
+                seleccion = solicitudesOrdenadas.GetRange(inicio, fin - inicio + 1);
+            }
+            if (solicitudesOrdenadas.Any(s => s.IdSolicitudAnteriorViaje.HasValue) || cadenaPendiente)
+            {
+                await SetupHeadersAsync();
+                var tramos = seleccion.Select(s => new { s.IdSolicitud, s.IdSolicitudAnteriorViaje }).ToList();
+                using var respuesta = await Http.PostAsJsonAsync("api/solicitudes/calcular-cadena-rutas", tramos);
+                if (!respuesta.IsSuccessStatusCode) { errorMessage = $"No se calculó la cadena. {ExtraerMensajeApi(await respuesta.Content.ReadAsStringAsync(), respuesta.ReasonPhrase)}"; return; }
+                var rutas = await respuesta.Content.ReadFromJsonAsync<List<Solicitud>>();
+                if (rutas is null || rutas.Count != seleccion.Count) { errorMessage = "La API no devolvió todas las rutas."; return; }
+                if (rutas.Where((ruta, i) => ruta.IdSolicitud != seleccion[i].IdSolicitud).Any()) { errorMessage = "La API devolvió las rutas en un orden inesperado."; return; }
+                for (var i = 0; i < rutas.Count; i++)
+                {
+                    var destino = seleccion[i];
+                    var ruta = rutas[i];
+                    destino.LatitudOrigen = ruta.LatitudOrigen; destino.LongitudOrigen = ruta.LongitudOrigen;
+                    destino.LatitudObra = ruta.LatitudObra; destino.LongitudObra = ruta.LongitudObra;
+                    destino.LatitudDescarga = ruta.LatitudDescarga; destino.LongitudDescarga = ruta.LongitudDescarga;
+                    destino.LatitudRegreso = ruta.LatitudRegreso; destino.LongitudRegreso = ruta.LongitudRegreso;
+                    destino.DistanciaOrigenObraMetros = ruta.DistanciaOrigenObraMetros; destino.DistanciaObraDescargaMetros = ruta.DistanciaObraDescargaMetros; destino.DistanciaDescargaRegresoMetros = ruta.DistanciaDescargaRegresoMetros;
+                    destino.MinutosOrigenObra = ruta.MinutosOrigenObra; destino.MinutosObraDescarga = ruta.MinutosObraDescarga; destino.MinutosDescargaRegreso = ruta.MinutosDescargaRegreso;
+                    destino.DistanciaTotalMetros = ruta.DistanciaTotalMetros; destino.DuracionViajeMinutos = ruta.DuracionViajeMinutos;
+                    destino.DuracionOperacionMinutos = ruta.DuracionOperacionMinutos; destino.DuracionPlanificadaMinutos = ruta.DuracionPlanificadaMinutos;
+                    destino.DuracionModificadaManualmente = ruta.DuracionModificadaManualmente;
+                    destino.FechaCalculoRuta = ruta.FechaCalculoRuta; destino.ProveedorCalculoRuta = ruta.ProveedorCalculoRuta;
+                }
+                rutasCalculadasIds = rutas.Select(s => s.IdSolicitud).ToHashSet();
+                guardarRutasCalculadas = true;
+                cadenaPendiente = false;
+            }
+            else solicitudesOrdenadas = OptimizarOrdenParaBloques(solicitudesOrdenadas);
+            EjecutarCalculoSecuencialCadena(inicio);
+            if (!guardarRutasCalculadas) successMessage = $"Horarios calculados y optimizados en cadena para {solicitudesOrdenadas.Count} servicios.";
+            if (guardarRutasCalculadas)
+            {
+                var detalle = CrearDetalleRutas(seleccion);
+                await GuardarTodosCambiosAsync();
+                if (!guardarRutasCalculadas) successMessage = "Rutas y horarios guardados.\n\n" + detalle;
+            }
         }
         catch (Exception ex)
         {
@@ -1263,6 +1339,12 @@
             if (candidato.TimeOfDay < horaInicioJornada || candidato.TimeOfDay >= horaFinJornada)
                 candidato = candidato.Date.AddDays(candidato.TimeOfDay >= horaFinJornada ? 1 : 0) + horaInicioJornada;
 
+            if (candidato.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday)
+            {
+                candidato = candidato.Date.AddDays(candidato.DayOfWeek == DayOfWeek.Saturday ? 2 : 1) + horaInicioJornada;
+                continue;
+            }
+
             var ajustadoPorPausa = false;
             foreach (var pausa in ObtenerPausasValidas())
             {
@@ -1349,6 +1431,11 @@
 
     private async Task CalcularRutaIndividuoAsync(Solicitud item)
     {
+        if (cadenaPendiente || item.IdSolicitudAnteriorViaje.HasValue || solicitudesOrdenadas.Any(s => s.IdSolicitudAnteriorViaje == item.IdSolicitud))
+        {
+            await CalcularHorariosEnCadenaAsync(item);
+            return;
+        }
         try
         {
             await SetupHeadersAsync();
@@ -1372,6 +1459,7 @@
                     }
                 }
             }
+            else errorMessage = $"No se calculó la ruta. {ExtraerMensajeApi(await response.Content.ReadAsStringAsync(), response.ReasonPhrase)}";
         }
         catch (Exception ex)
         {
@@ -1379,8 +1467,29 @@
         }
     }
 
+    private static string CrearDetalleRutas(IEnumerable<Solicitud> solicitudes)
+    {
+        var lineas = new List<string>();
+        foreach (var s in solicitudes)
+        {
+            var origen = s.IdSolicitudAnteriorViaje.HasValue ? $"Obra de #{s.IdSolicitudAnteriorViaje}" : "Central de origen";
+            lineas.Add($"Servicio #{s.IdSolicitud}: {origen} → obra: {s.DistanciaOrigenObraMetros.GetValueOrDefault() / 1000d:0.0} km, {s.MinutosOrigenObra.GetValueOrDefault()} min");
+            if (s.LatitudDescarga.HasValue)
+                lineas.Add($"  Obra → planta de descarga: {s.DistanciaObraDescargaMetros.GetValueOrDefault() / 1000d:0.0} km, {s.MinutosObraDescarga.GetValueOrDefault()} min");
+            if (s.LatitudRegreso.HasValue)
+                lineas.Add($"  {(s.LatitudDescarga.HasValue ? "Planta de descarga" : "Obra")} → central de regreso: {s.DistanciaDescargaRegresoMetros.GetValueOrDefault() / 1000d:0.0} km, {s.MinutosDescargaRegreso.GetValueOrDefault()} min");
+            lineas.Add($"  Total: {s.DistanciaTotalMetros.GetValueOrDefault() / 1000d:0.0} km, {s.DuracionViajeMinutos.GetValueOrDefault()} min de viaje + {s.DuracionOperacionMinutos.GetValueOrDefault()} min de operación = {s.DuracionPlanificadaMinutos.GetValueOrDefault()} min");
+        }
+        return string.Join("\n", lineas);
+    }
+
     private async Task LiberarServicioAsync(Solicitud item)
     {
+        if (item.IdSolicitudAnteriorViaje.HasValue || solicitudesOrdenadas.Any(s => s.IdSolicitudAnteriorViaje == item.IdSolicitud))
+        {
+            errorMessage = "Desvincule el servicio de la cadena y calcule y guarde las rutas antes de liberarlo.";
+            return;
+        }
         try
         {
             await SetupHeadersAsync();
@@ -1399,9 +1508,18 @@
             errorMessage = $"Error al liberar el servicio: {ex.Message}";
         }
     }
-    private async Task GuardarTodosCambiosAsync()
+    private Task GuardarTodosCambiosAsync() => GuardarTodosCambiosAsync(false);
+
+    private async Task ContinuarGuardadoConAvisosAsync()
+    {
+        mostrarAvisosHorario = false;
+        await GuardarTodosCambiosAsync(true);
+    }
+
+    private async Task GuardarTodosCambiosAsync(bool aceptarAvisosHorario)
     {
         if (solicitudesOrdenadas.Count == 0) return;
+        if (cadenaPendiente) { errorMessage = "Calcule la cadena antes de guardar los cambios de enlace."; return; }
 
         try
         {
@@ -1429,18 +1547,34 @@
                 FechaHoraInicioPlanificada = item.FechaHoraInicioPlanificada,
                 FechaHoraFinPlanificada = item.FechaHoraFinPlanificada,
                 DuracionPlanificadaMinutos = item.DuracionPlanificadaMinutos,
-                Estado = item.Estado
+                Estado = item.Estado,
+                RutaCalculada = guardarRutasCalculadas && rutasCalculadasIds.Contains(item.IdSolicitud) ? item : null
             }).ToList();
 
-            var response = await Http.PutAsJsonAsync("api/solicitudes/planificacion-lote", cambios);
+            var response = await Http.PutAsJsonAsync($"api/solicitudes/planificacion-lote?aceptarAvisosHorario={aceptarAvisosHorario.ToString().ToLowerInvariant()}", cambios);
             if (!response.IsSuccessStatusCode)
             {
                 var contenido = await response.Content.ReadAsStringAsync();
+                if (!aceptarAvisosHorario && response.StatusCode == System.Net.HttpStatusCode.Conflict)
+                {
+                    try
+                    {
+                        using var json = System.Text.Json.JsonDocument.Parse(contenido);
+                        if (json.RootElement.TryGetProperty("avisosHorario", out var aviso) && aviso.ValueKind == System.Text.Json.JsonValueKind.True)
+                        {
+                            mensajeAvisosHorario = ExtraerMensajeApi(contenido, response.ReasonPhrase);
+                            mostrarAvisosHorario = true;
+                            return;
+                        }
+                    }
+                    catch (System.Text.Json.JsonException) { }
+                }
                 errorMessage = $"No se guardó la planificación. {ExtraerMensajeApi(contenido, response.ReasonPhrase)}";
                 return;
             }
 
             successMessage = $"Se han guardado y adjudicado correctamente {cambios.Count} solicitudes.";
+            guardarRutasCalculadas = false;
         }
         catch (Exception ex)
         {

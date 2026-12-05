@@ -1,0 +1,207 @@
+@page "/herramientas/cambiar-servicios-obras"
+@using System.Net.Http.Json
+@using ST1Savall.Shared.Data
+@inject HttpClient Http
+@inject AuthenticationStateProvider AuthStateProvider
+@inject ST1Savall.Shared.Services.IAuthService AuthService
+@inject NavigationManager NavigationManager
+
+<PageTitle>Cambiar obras en servicios</PageTitle>
+
+<div class="container-fluid py-0">
+    <h2 class="fw-bold text-primary">Cambiar obras en servicios</h2>
+    <p class="text-muted">Selecciona un cliente, las obras de origen y una obra de destino del mismo cliente.</p>
+    @if (!string.IsNullOrWhiteSpace(error)) { <div class="alert alert-danger" role="alert">@error</div> }
+    @if (!string.IsNullOrWhiteSpace(mensaje)) { <div class="alert alert-success" role="status">@mensaje</div> }
+    <div class="row g-3 mb-3">
+        <div class="col-12 col-md-6"><label class="form-label">Cliente con obras activas</label>
+            <DxComboBox Data="@clientes" TData="ClienteCambioObra" TValue="string" TextFieldName="Descripcion" ValueFieldName="Codigo" Value="@cliente" ValueChanged="CambiarClienteAsync" Enabled="@(!ocupado)" SearchMode="ListSearchMode.AutoSearch" SearchFilterCondition="ListSearchFilterCondition.Contains" NullText="Seleccione un cliente..." CssClass="w-100" />
+        </div>
+        <div class="col-12 col-md-6"><label class="form-label">Obra de destino</label>
+            <DxComboBox Data="@obras" TData="ObraCambioServicio" TValue="int?" TextFieldName="Descripcion" ValueFieldName="Id" Value="@destino" ValueChanged="CambiarDestino" Enabled="@(!ocupado && obras.Count > 0)" SearchMode="ListSearchMode.AutoSearch" SearchFilterCondition="ListSearchFilterCondition.Contains" NullText="Seleccione la obra de destino..." CssClass="w-100" />
+        </div>
+        <div class="col-12"><label class="form-label">Obras de origen</label>
+            <DxListBox Data="@obrasOrigenDisponibles" TData="ObraCambioServicio" TValue="int" TextFieldName="Descripcion" ValueFieldName="Id" SelectionMode="ListBoxSelectionMode.Multiple" Values="@origenes" ValuesChanged="CambiarOrigenes" Enabled="@(!ocupado)" ShowCheckboxes="true" CssClass="w-100" />
+        </div>
+    </div>
+    <button type="button" class="btn btn-primary" disabled="@(ocupado || destino is null || !origenes.Any())" @onclick="ConsultarAsync">Revisar solicitudes</button>
+    <label class="form-check form-check-inline ms-3"><input class="form-check-input" type="checkbox" checked="@soloAlbaranSage" disabled="@ocupado" @onchange="CambiarModo" /> <span class="form-check-label">Modificar sólo albarán en SAGE</span></label>
+    @if (filas is not null)
+    {
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 my-3">
+            <span>@filas.Count solicitudes encontradas · @seleccion.Count seleccionadas</span>
+            <button type="button" class="btn btn-success" disabled="@(ocupado || seleccion.Count == 0)" @onclick="() => confirmar = true">@(soloAlbaranSage ? "Cambiar albaranes seleccionados" : "Cambiar solicitudes seleccionadas")</button>
+        </div>
+        <div style="display:grid;grid-template-columns:minmax(0,1fr);contain:inline-size;width:100%;min-width:0">
+            <DxGrid Data="@filas" KeyFieldName="IdSolicitud" PageSize="50" ShowSearchBox="true" ShowFilterRow="true" SelectionMode="GridSelectionMode.Multiple" SelectedDataItems="@seleccion" SelectedDataItemsChanged="CambiarSeleccion" HorizontalScrollBarMode="ScrollBarMode.Auto" CssClass="w-100" CustomizeElement="ResaltarObraAsignada">
+                <Columns>
+                    <DxGridSelectionColumn Width="45px">
+                        <CellDisplayTemplate Context="celda">
+                            @{ var fila = (FilaCambioServicioObra)celda.DataItem; }
+                            <input type="checkbox" class="form-check-input" aria-label="Seleccionar solicitud @fila.IdSolicitud" disabled="@(ocupado || ObraYaAsignada(fila))" checked="@seleccion.Contains(fila)" @onchange="args => SeleccionarFila(fila, args)" />
+                        </CellDisplayTemplate>
+                    </DxGridSelectionColumn>
+                    <DxGridDataColumn Caption="Editar" Width="75px" AllowSort="false">
+                        <CellDisplayTemplate Context="celda">
+                            @{ var fila = (FilaCambioServicioObra)celda.DataItem; }
+                            <button type="button" class="btn btn-outline-primary btn-sm" title="Editar solicitud @fila.IdSolicitud" aria-label="Editar solicitud @fila.IdSolicitud" disabled="@ocupado" @onclick="() => EditarSolicitud(fila.IdSolicitud)"><i class="oi oi-pencil" aria-hidden="true"></i></button>
+                        </CellDisplayTemplate>
+                    </DxGridDataColumn>
+                    <DxGridDataColumn FieldName="IdSolicitud" Caption="Solicitud" Width="100px" />
+                    <DxGridDataColumn FieldName="Fecha" Caption="Fecha" DisplayFormat="dd/MM/yyyy" Width="120px" />
+                    <DxGridDataColumn FieldName="ObraOrigen" Caption="Obra de origen" MinWidth="200" />
+                    <DxGridDataColumn FieldName="TarifaOrigen" Caption="Tarifa origen" Width="115px" />
+                    <DxGridDataColumn FieldName="TarifaDestino" Caption="Tarifa destino" Width="115px" />
+                    <DxGridDataColumn FieldName="AlbaranSage" Caption="Albarán Sage" Width="120px" />
+                    <DxGridDataColumn FieldName="Estado" Caption="Estado" MinWidth="130" />
+                    <DxGridDataColumn FieldName="Diagnostico" Caption="Resultado" MinWidth="220" />
+                </Columns>
+            </DxGrid>
+        </div>
+    }
+</div>
+
+<DxPopup @bind-Visible="confirmar" HeaderText="Confirmar cambio de obra" ShowFooter="true" Width="500px" CloseOnOutsideClick="false">
+    <BodyContentTemplate>@if (soloAlbaranSage) { <p>Se cambiará únicamente la obra en los albaranes de Sage correspondientes a <strong>@seleccion.Count solicitudes</strong> a <strong>@obras.FirstOrDefault(o => o.Id == destino)?.Descripcion</strong>.</p><p>No se modificarán las solicitudes, los documentos ni los importes.</p> } else { <p>Se cambiarán <strong>@seleccion.Count solicitudes</strong> a la obra <strong>@obras.FirstOrDefault(o => o.Id == destino)?.Descripcion</strong>.</p><p>Se actualizarán la dirección y las coordenadas, y se borrarán los cálculos de ruta y la hora prevista de fin para revisarlos.</p> }</BodyContentTemplate>
+    <FooterContentTemplate><button type="button" class="btn btn-secondary me-2" disabled="@ocupado" @onclick="() => confirmar = false">Cancelar</button><button type="button" class="btn btn-primary" disabled="@ocupado" @onclick="AplicarAsync">Cambiar obra</button></FooterContentTemplate>
+</DxPopup>
+
+@code {
+    private bool ObraYaAsignada(FilaCambioServicioObra fila) => soloAlbaranSage && fila.Diagnostico == "Obra ya asignada";
+
+    private void CambiarSeleccion(IReadOnlyList<object> items) => seleccion = items.Where(item => item is FilaCambioServicioObra fila && !ObraYaAsignada(fila)).ToArray();
+
+    private void SeleccionarFila(FilaCambioServicioObra fila, ChangeEventArgs args)
+    {
+        var items = seleccion.Where(item => !ReferenceEquals(item, fila)).ToList();
+        if (args.Value is true && !ObraYaAsignada(fila)) items.Add(fila);
+        CambiarSeleccion(items);
+    }
+
+    private void ResaltarObraAsignada(GridCustomizeElementEventArgs e)
+    {
+        if (soloAlbaranSage && (e.ElementType == GridElementType.DataRow || e.ElementType == GridElementType.DataCell)
+            && e.Grid.GetDataItem(e.VisibleIndex) is FilaCambioServicioObra fila && fila.Diagnostico == "Obra ya asignada")
+            e.Style = "background-color: #14532d !important; color: #ffffff !important;";
+    }
+    [SupplyParameterFromQuery(Name = "cliente")]
+    public string? ClienteRetorno { get; set; }
+    [SupplyParameterFromQuery(Name = "destino")]
+    public int? DestinoRetorno { get; set; }
+    [SupplyParameterFromQuery(Name = "origenes")]
+    public string? OrigenesRetorno { get; set; }
+    [SupplyParameterFromQuery(Name = "soloAlbaran")]
+    public bool SoloAlbaranRetorno { get; set; }
+    private List<ClienteCambioObra> clientes = [];
+    private List<ObraCambioServicio> obras = [];
+    private IEnumerable<ObraCambioServicio> obrasOrigenDisponibles => obras.Where(o => o.Id != destino);
+    private string? cliente;
+    private int? destino;
+    private IEnumerable<int> origenes = Array.Empty<int>();
+    private List<FilaCambioServicioObra>? filas;
+    private string? empresaConsultada, baseComunConsultada, baseGestionConsultada, destinoSello;
+    private IReadOnlyList<object> seleccion = [];
+    private bool ocupado, confirmar, soloAlbaranSage;
+    private string? error, mensaje;
+
+    protected override async Task OnInitializedAsync()
+    {
+        ocupado = true;
+        try { using var r = await EnviarAsync(HttpMethod.Get, "api/cambio-servicios-obra/clientes"); if (!r.IsSuccessStatusCode) { error = await ErrorAsync(r); return; } clientes = await r.Content.ReadFromJsonAsync<List<ClienteCambioObra>>() ?? []; }
+        catch (Exception ex) { error = $"No se pudieron cargar los clientes: {ex.Message}"; }
+        finally { ocupado = false; }
+        if (!string.IsNullOrWhiteSpace(ClienteRetorno) && DestinoRetorno.HasValue && !string.IsNullOrWhiteSpace(OrigenesRetorno))
+        {
+            await CambiarClienteAsync(ClienteRetorno);
+            if (obras.Any(o => o.Id == DestinoRetorno.Value))
+            {
+                destino = DestinoRetorno;
+                origenes = OrigenesRetorno.Split(',').Select(x => int.TryParse(x, out var id) ? id : 0)
+                    .Where(id => id != destino && obras.Any(o => o.Id == id)).Distinct().ToArray();
+                soloAlbaranSage = SoloAlbaranRetorno;
+                if (origenes.Any()) await ConsultarAsync();
+            }
+        }
+    }
+
+    private void EditarSolicitud(int id)
+    {
+        var retorno = $"/herramientas/cambiar-servicios-obras?cliente={Uri.EscapeDataString(cliente ?? "")}&destino={destino}&origenes={Uri.EscapeDataString(string.Join(",", origenes))}&soloAlbaran={soloAlbaranSage.ToString().ToLowerInvariant()}";
+        NavigationManager.NavigateTo($"/modelos/solicitudes/edit/{id}?returnUrl={Uri.EscapeDataString(retorno)}");
+    }
+
+    private async Task CambiarClienteAsync(string? valor)
+    {
+        cliente = valor; destino = null; origenes = Array.Empty<int>(); obras = []; LimpiarVista();
+        if (string.IsNullOrWhiteSpace(valor)) return;
+        ocupado = true;
+        try { using var r = await EnviarAsync(HttpMethod.Get, $"api/cambio-servicios-obra/obras?cliente={Uri.EscapeDataString(valor)}"); if (!r.IsSuccessStatusCode) { error = await ErrorAsync(r); return; } obras = await r.Content.ReadFromJsonAsync<List<ObraCambioServicio>>() ?? []; }
+        catch (Exception ex) { error = $"No se pudieron cargar las obras: {ex.Message}"; }
+        finally { ocupado = false; }
+    }
+
+    private void CambiarDestino(int? valor) { destino = valor; origenes = origenes.Where(x => x != valor).ToArray(); LimpiarVista(); }
+    private void CambiarOrigenes(IEnumerable<int> valores) { origenes = valores.ToArray(); LimpiarVista(); }
+    private void CambiarModo(ChangeEventArgs args) { soloAlbaranSage = args.Value is bool valor && valor; LimpiarVista(); }
+    private void LimpiarVista() { filas = null; seleccion = []; error = null; mensaje = null; }
+
+    private async Task<HttpResponseMessage> EnviarAsync(HttpMethod metodo, string ruta, object? contenido = null)
+    {
+        async Task<HttpResponseMessage> EnviarUnaVez()
+        {
+            using var peticion = new HttpRequestMessage(metodo, ruta);
+            var estado = await AuthStateProvider.GetAuthenticationStateAsync();
+            var token = estado.User.FindFirst("token")?.Value;
+            if (!string.IsNullOrWhiteSpace(token)) peticion.Headers.Authorization = new("Bearer", token);
+            if (contenido is not null) peticion.Content = JsonContent.Create(contenido);
+            return await Http.SendAsync(peticion);
+        }
+        var r = await EnviarUnaVez();
+        if (r.StatusCode != System.Net.HttpStatusCode.Unauthorized) return r;
+        r.Dispose();
+        return await AuthService.RefreshAsync() ? await EnviarUnaVez() : new HttpResponseMessage(System.Net.HttpStatusCode.Unauthorized);
+    }
+
+    private async Task ConsultarAsync()
+    {
+        if (string.IsNullOrWhiteSpace(cliente) || destino is null || !origenes.Any()) return;
+        ocupado = true; error = null; mensaje = null; filas = null; seleccion = [];
+        try
+        {
+            var datos = new ConsultaCambioServiciosObra { Cliente = cliente, ObraDestino = destino.Value, ObrasOrigen = origenes.ToList(), SoloAlbaranSage = soloAlbaranSage };
+            using var r = await EnviarAsync(HttpMethod.Post, "api/cambio-servicios-obra/consultar", datos);
+            if (!r.IsSuccessStatusCode) { error = await ErrorAsync(r); return; }
+            var resultado = await r.Content.ReadFromJsonAsync<ResultadoCambioServiciosObra>();
+            filas = resultado?.Filas ?? [];
+            empresaConsultada = resultado?.Empresa; baseComunConsultada = resultado?.BaseComun; baseGestionConsultada = resultado?.BaseGestion; destinoSello = resultado?.DestinoSello;
+        }
+        catch (Exception ex) { error = $"No se pudieron consultar las solicitudes: {ex.Message}"; }
+        finally { ocupado = false; }
+    }
+
+    private async Task AplicarAsync()
+    {
+        if (string.IsNullOrWhiteSpace(cliente) || destino is null || seleccion.Count == 0) return;
+        var elegidas = seleccion.Cast<FilaCambioServicioObra>().ToList();
+        if (elegidas.Any(f => !f.PuedeCambiar)) { confirmar = false; error = "La selección incluye solicitudes que requieren revisión. Desmárcalas antes de continuar."; return; }
+        ocupado = true; error = null;
+        try
+        {
+            var datos = new ConsultaCambioServiciosObra { Cliente = cliente, ObraDestino = destino.Value, ObrasOrigen = origenes.ToList(), Solicitudes = elegidas,
+                Empresa = empresaConsultada, BaseComun = baseComunConsultada, BaseGestion = baseGestionConsultada, DestinoSello = destinoSello, SoloAlbaranSage = soloAlbaranSage };
+            using var r = await EnviarAsync(HttpMethod.Post, "api/cambio-servicios-obra/aplicar", datos);
+            if (!r.IsSuccessStatusCode) { error = await ErrorAsync(r); confirmar = false; return; }
+            var cantidad = elegidas.Count; filas = null; seleccion = []; confirmar = false; mensaje = soloAlbaranSage ? $"Se ha cambiado la obra de {cantidad} albaranes en Sage." : $"Se ha cambiado la obra de {cantidad} solicitudes.";
+        }
+        catch (Exception ex) { confirmar = false; error = $"No se pudo completar el cambio: {ex.Message}"; }
+        finally { ocupado = false; }
+    }
+
+    private static async Task<string> ErrorAsync(HttpResponseMessage r)
+    {
+        if (r.StatusCode == System.Net.HttpStatusCode.Unauthorized) return "La sesión ha caducado. Cierre sesión y vuelva a iniciarla.";
+        try { var error = await r.Content.ReadFromJsonAsync<ErrorApi>(); if (!string.IsNullOrWhiteSpace(error?.Message)) return error.Message; } catch { }
+        return $"Error al procesar la solicitud (HTTP {(int)r.StatusCode}).";
+    }
+    private sealed class ErrorApi { public string? Message { get; set; } }
+}

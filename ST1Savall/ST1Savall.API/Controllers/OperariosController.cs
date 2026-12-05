@@ -80,6 +80,33 @@ public class OperariosController : ControllerBase
         return NoContent();
     }
 
+    public sealed record CambioPlantaRequest(Operario Operario, int PlantaAnterior, List<int> Contenedores);
+    [HttpPut("{id}/cambio-planta")]
+    public async Task<IActionResult> CambiarPlanta(int id, CambioPlantaRequest datos)
+    {
+        var operario = datos.Operario;
+        if (operario is null || id != operario.IdOperario || !operario.IdPlanta.HasValue || operario.IdPlanta == datos.PlantaAnterior || datos.Contenedores is null) return BadRequest(new { message = "El cambio de planta no es válido." });
+        var error = NormalizarYValidarDisponibilidad(operario);
+        if (error is not null) return BadRequest(new { message = error });
+        if (datos.Contenedores.Distinct().Count() != datos.Contenedores.Count) return BadRequest(new { message = "Hay contenedores duplicados." });
+        await using var transaccion = await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+        var actual = await _context.Operarios.FindAsync(id);
+        if (actual is null) return NotFound();
+        if (actual.IdPlanta != datos.PlantaAnterior) return Conflict(new { message = "La planta del conductor ha cambiado. Actualice los datos." });
+        if (!await _context.Plantas.AnyAsync(p => p.IdPlanta == operario.IdPlanta)) return BadRequest(new { message = "La planta de destino no existe." });
+        var ids = datos.Contenedores;
+        if (ids.Count > 0)
+        {
+            var movidos = await _context.Contenedores.Where(c => ids.Contains(c.IdContenedor) && c.IdPlanta == datos.PlantaAnterior && c.EstadoFisico == "Disponible" && c.IdObraAsignada == null && c.IdSolicitudAsignada == null).ExecuteUpdateAsync(c => c.SetProperty(x => x.IdPlanta, operario.IdPlanta.Value));
+            if (movidos != ids.Count) return Conflict(new { message = "Algún contenedor ya no está disponible en la planta anterior. Actualice la selección." });
+        }
+        operario.Cargo = null; operario.Planta = null; operario.Camion = null;
+        _context.Entry(actual).CurrentValues.SetValues(operario);
+        await _context.SaveChangesAsync();
+        await transaccion.CommitAsync();
+        return NoContent();
+    }
+
     [HttpDelete("{id}")]
     public async Task<IActionResult> DeleteOperario(int id)
     {

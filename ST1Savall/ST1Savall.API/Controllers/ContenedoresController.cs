@@ -40,6 +40,9 @@ public class ContenedoresController : ControllerBase
         await EnsureTipoContenedorSchemaAsync();
         contenedor.NumSerie = contenedor.NumSerie?.Trim() ?? string.Empty;
         contenedor.CodigoArticulo = contenedor.CodigoArticulo?.Trim() ?? string.Empty;
+        if (contenedor.IdSolicitudAsignada.HasValue &&
+            (contenedor.IdObraAsignada.HasValue || !await _context.Solicitudes.AnyAsync(s => s.IdSolicitud == contenedor.IdSolicitudAsignada)))
+            return BadRequest(new { message = "Seleccione una solicitud válida para asignar el contenedor." });
         if (!await _context.ContenedoresTipos.AnyAsync(t => t.IdTipo == contenedor.IdTipo))
             return BadRequest(new { message = "Seleccione un tipo de contenedor válido." });
         if (await _context.Contenedores.AnyAsync(c => c.NumSerie == contenedor.NumSerie))
@@ -61,6 +64,20 @@ public class ContenedoresController : ControllerBase
         return CreatedAtAction(nameof(GetContenedor), new { id = contenedor.IdContenedor }, contenedor);
     }
 
+    [HttpPost("{id:int}/asignar-obra")]
+    public async Task<IActionResult> AsignarObra(int id, [FromBody] AsignarObraRequest datos)
+    {
+        if (datos.IdObra <= 0) return BadRequest(new { message = "Seleccione una obra válida." });
+        await EnsureTipoContenedorSchemaAsync();
+        var modificados = await _context.Contenedores
+            .Where(c => c.IdContenedor == id && c.EstadoFisico == "Disponible")
+            .ExecuteUpdateAsync(s => s.SetProperty(c => c.IdObraAsignada, datos.IdObra).SetProperty(c => c.IdSolicitudAsignada, (int?)null).SetProperty(c => c.EstadoFisico, "Entregado"));
+        if (modificados == 0) return Conflict(new { message = "El contenedor ya no está disponible para asignarlo a esta obra." });
+        return NoContent();
+    }
+
+    public sealed class AsignarObraRequest { public int IdObra { get; set; } }
+
     [HttpPut("{id}")]
     public async Task<IActionResult> PutContenedor(int id, Contenedor contenedor)
     {
@@ -68,6 +85,11 @@ public class ContenedoresController : ControllerBase
         if (id != contenedor.IdContenedor) return BadRequest();
         contenedor.NumSerie = contenedor.NumSerie?.Trim() ?? string.Empty;
         contenedor.CodigoArticulo = contenedor.CodigoArticulo?.Trim() ?? string.Empty;
+        if (string.Equals(contenedor.EstadoFisico, "Disponible", StringComparison.OrdinalIgnoreCase))
+        {
+            contenedor.IdObraAsignada = null;
+            contenedor.IdSolicitudAsignada = null;
+        }
         if (!await _context.ContenedoresTipos.AnyAsync(t => t.IdTipo == contenedor.IdTipo))
             return BadRequest(new { message = "Seleccione un tipo de contenedor válido." });
         if (await _context.Contenedores.AnyAsync(c => c.IdContenedor != id && c.NumSerie == contenedor.NumSerie))
@@ -119,6 +141,10 @@ public class ContenedoresController : ControllerBase
         _context.Database.ExecuteSqlRawAsync(@"
             IF COL_LENGTH('Contenedores', 'IdTipo') IS NULL
                 EXEC(N'ALTER TABLE Contenedores ADD IdTipo INT NULL;');
+            IF COL_LENGTH('Contenedores', 'IdObraAsignada') IS NULL
+                EXEC(N'ALTER TABLE Contenedores ADD IdObraAsignada INT NULL;');
+            IF COL_LENGTH('Contenedores', 'IdSolicitudAsignada') IS NULL
+                EXEC(N'ALTER TABLE Contenedores ADD IdSolicitudAsignada INT NULL;');
 
             IF OBJECT_ID('ContenedoresTipos', 'U') IS NOT NULL
             BEGIN

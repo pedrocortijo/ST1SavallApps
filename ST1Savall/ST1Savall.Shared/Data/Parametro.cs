@@ -14,6 +14,9 @@ public class Parametro
     [Required, MaxLength(256)]
     public string Empresa { get; set; } = string.Empty;
 
+    [MaxLength(20), Column(TypeName = "char(20)")]
+    public string? Nima { get; set; }
+
     [Required, MaxLength(256), EmailAddress]
     public string ReceiverEmail { get; set; } = string.Empty;
 
@@ -84,6 +87,8 @@ public class Parametro
     [Column(TypeName = "varchar(255)")]
     public string? PathFirmas { get; set; }
 
+    [MaxLength(255)] public string? PathFirmaTransportista { get; set; }
+
     [MaxLength(255)]
     [Column(TypeName = "varchar(255)")]
     public string? PathDocumentos { get; set; }
@@ -146,7 +151,7 @@ public class Parametro
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? WialonPassword { get; set; }
 
-    [MaxLength(50)]
+    [MaxLength(20), Column(TypeName = "char(20)")]
     public string? AutorizacionTransporte { get; set; }
 
     [MaxLength(255)]

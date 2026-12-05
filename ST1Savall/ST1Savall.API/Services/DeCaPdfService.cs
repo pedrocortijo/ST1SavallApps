@@ -222,7 +222,7 @@ public sealed class DeCaPdfService
 
         if (esEntrega)
         {
-            var entregados = string.Join(", ", new[] { s.CodigoEntrega, s.CodigoAmbosEntrega }.Where(c => !string.IsNullOrWhiteSpace(c)));
+            var entregados = string.Join(", ", new[] { s.CodigoEntrega, s.CodigoAmbosEntrega, s.Codigo3Entrega, s.Codigo4Entrega }.Where(c => !string.IsNullOrWhiteSpace(c)));
             L(b, "Naturaleza de la Carga: EQUIPOS / CONTENEDORES DE OBRA VACÍOS", 8, y + 24, 741, 18, 9f, true);
             L(b, $"Nº Serie de Contenedor(es) entregado(s): {(string.IsNullOrWhiteSpace(entregados) ? "En transporte" : entregados)}", 8, y + 42, 741, 18, 8.5f);
             var m3 = cubicajeM3 ?? s.CubicajeM3DeCa ?? 6.0m;

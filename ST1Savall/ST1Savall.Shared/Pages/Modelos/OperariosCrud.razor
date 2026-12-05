@@ -12,7 +12,7 @@
     }
 </style>
 
-<div class="container-fluid py-0">
+<div class="container-fluid py-0" style="min-width: 0;">
     <div class="d-flex justify-content-between align-items-center mb-4">
         <div>
             <h2 class="fw-bold text-primary mb-1">Operarios</h2>
@@ -47,8 +47,18 @@
         </FooterContentTemplate>
     </DxPopup>
 
-    <div class="card shadow-sm">
-        <div class="card-body p-0">
+    <DxPopup Visible="@cambioPlantaVisible" HeaderText="Cambio de planta" ShowFooter="true" Width="600px" HorizontalAlignment="HorizontalAlignment.Center" VerticalAlignment="VerticalAlignment.Center">
+        <BodyContentTemplate>
+            <p>¿Contiene contenedores para la planta asignada?</p>
+            <p class="small">Seleccione los contenedores disponibles de <strong>@nombrePlantaAnterior</strong> que pasarán a <strong>@nombrePlantaDestino</strong>.</p>
+            @if (contenedoresPlanta.Count == 0) { <p class="text-muted">No hay contenedores disponibles en la planta anterior.</p> }
+            else { <DxListBox Data="@contenedoresPlanta" TData="Contenedor" TValue="int" ValueFieldName="IdContenedor" TextFieldName="NumSerie" SelectionMode="ListBoxSelectionMode.Multiple" @bind-Values="contenedoresSeleccionados" ShowCheckboxes="true" CssClass="w-100" /> }
+        </BodyContentTemplate>
+        <FooterContentTemplate><div class="d-flex justify-content-end gap-2 w-100"><DxButton Text="Cancelar" Click="CancelarCambioPlanta" /><DxButton Text="Sin trasladar" Click="GuardarSinContenedoresAsync" /><DxButton Text="Guardar selección" RenderStyle="ButtonRenderStyle.Primary" Click="ConfirmarCambioPlantaAsync" /></div></FooterContentTemplate>
+    </DxPopup>
+
+    <div class="card shadow-sm w-100" style="min-width: 0; max-width: 100%;">
+        <div class="card-body p-0" style="min-width: 0; overflow-x: auto;">
             @if (operarios == null || cargos == null || plantas == null || camiones == null)
             {
                 <div class="p-5 text-center">
@@ -63,6 +73,8 @@
                 <DxGrid @ref="grid"
                         Data="@operarios"
                         KeyFieldName="IdOperario"
+                        CssClass="w-100"
+                        HorizontalScrollBarMode="ScrollBarMode.Auto"
                         EditMode="GridEditMode.PopupEditForm"
                         EditModelSaving="OnEditModelSaving"
                         DataItemDeleting="OnDataItemDeleting"
@@ -78,7 +90,7 @@
                         ShowSearchBox="true"
                         CustomizeElement="OnCustomizeElement">
                     <Columns>
-                        <DxGridCommandColumn Width="120px" NewButtonVisible="false" EditButtonVisible="false" DeleteButtonVisible="false">
+                        <DxGridCommandColumn Width="12%" MinWidth="120" NewButtonVisible="false" EditButtonVisible="false" DeleteButtonVisible="false">
                             <HeaderTemplate>
                                 <button class="btn btn-sm btn-primary d-flex align-items-center justify-content-center shadow-sm w-100" 
                                         @onclick="StartNewOperarioAsync"
@@ -116,9 +128,9 @@
                             </CellDisplayTemplate>
                         </DxGridCommandColumn>
                         <DxGridDataColumn FieldName="IdOperario" Caption="Código" ReadOnly="true" Width="80px" Visible="false"/>
-                        <DxGridDataColumn FieldName="Nombre" Caption="Nombre" Width="130px" TextAlignment="GridTextAlignment.Left" />
-                        <DxGridDataColumn FieldName="Telefono" Caption="Teléfono" Width="100px" TextAlignment="GridTextAlignment.Left" />
-                        <DxGridDataColumn FieldName="IdCargo" Caption="Cargo Asignado" Width="150px" TextAlignment="GridTextAlignment.Left">
+                        <DxGridDataColumn FieldName="Nombre" Caption="Nombre" Width="12%" MinWidth="100" TextAlignment="GridTextAlignment.Left" />
+                        <DxGridDataColumn FieldName="Telefono" Caption="Teléfono" Width="10%" MinWidth="95" TextAlignment="GridTextAlignment.Left" />
+                        <DxGridDataColumn FieldName="IdCargo" Caption="Cargo Asignado" Width="14%" MinWidth="110" TextAlignment="GridTextAlignment.Left">
                             <CellDisplayTemplate>
                                 @{
                                     var oper = (Operario)context.DataItem;
@@ -130,7 +142,7 @@
                                 }
                             </CellDisplayTemplate>
                         </DxGridDataColumn>
-                        <DxGridDataColumn FieldName="IdPlanta" Caption="Planta / Centro" Width="200px" TextAlignment="GridTextAlignment.Left">
+                        <DxGridDataColumn FieldName="IdPlanta" Caption="Planta / Centro" Width="16%" MinWidth="130" TextAlignment="GridTextAlignment.Left">
                             <CellDisplayTemplate>
                                 @{
                                     var oper = (Operario)context.DataItem;
@@ -142,16 +154,16 @@
                                 }
                             </CellDisplayTemplate>
                         </DxGridDataColumn>
-                        <DxGridDataColumn FieldName="IdCamion" Caption="Camión" Width="130px" TextAlignment="GridTextAlignment.Left">
+                        <DxGridDataColumn FieldName="IdCamion" Caption="Camión" Width="11%" MinWidth="90" TextAlignment="GridTextAlignment.Left">
                             <CellDisplayTemplate>
                                 @{ var oper = (Operario)context.DataItem; }
                                 @camiones.FirstOrDefault(c => c.IdCamion == oper.IdCamion)?.Matricula
                             </CellDisplayTemplate>
                         </DxGridDataColumn>
-                        <DxGridDataColumn FieldName="Activo" Caption="Activo" Width="100px" />
+                        <DxGridDataColumn FieldName="Activo" Caption="Activo" Width="7%" MinWidth="65" />
                         <DxGridDataColumn FieldName="EstadoLaboral" Caption="Estado laboral" Width="90px" Visible="false"/>
-                        <DxGridDataColumn FieldName="InicioJornada" Caption="Ini. jornada" DisplayFormat="hh':'mm" Width="90px" TextAlignment="GridTextAlignment.Center" />
-                        <DxGridDataColumn FieldName="FinJornada" Caption="Fin jornada" DisplayFormat="hh':'mm" Width="90px" TextAlignment="GridTextAlignment.Center" />
+                        <DxGridDataColumn FieldName="InicioJornada" Caption="Ini. jornada" DisplayFormat="hh':'mm" Width="9%" MinWidth="80" TextAlignment="GridTextAlignment.Center" />
+                        <DxGridDataColumn FieldName="FinJornada" Caption="Fin jornada" DisplayFormat="hh':'mm" Width="9%" MinWidth="80" TextAlignment="GridTextAlignment.Center" />
                         <DxGridDataColumn FieldName="Obras" Caption="Per. Obras" Width="110px" Visible="false" />
                         <DxGridDataColumn FieldName="Mensajes" Caption="Per. Mensajes" Width="120px" Visible="false" />
                     </Columns>
@@ -180,7 +192,9 @@
                                 <DxComboBox Data="@plantas"
                                             TextFieldName="Nombre"
                                             ValueFieldName="IdPlanta"
-                                            @bind-Value="@oper.IdPlanta" />
+                                            Value="@oper.IdPlanta"
+                                            ValueChanged="@((int? valor) => CambiarPlantaEnFormularioAsync(oper, valor))"
+                                            ValueExpression="@(() => oper.IdPlanta)" />
                             </DxFormLayoutItem>
                             <DxFormLayoutItem Caption="Camión asignado" ColSpanMd="6" BeginRow="true">
                                 <DxComboBox Data="@camiones"
@@ -304,6 +318,37 @@
 </div>
 
 @code {
+    private bool cambioPlantaVisible;
+    private bool cambioPlantaConfirmado;
+    private int plantaAnteriorCambio;
+    private int? plantaDestinoCambio;
+    private string? nombrePlantaAnterior, nombrePlantaDestino;
+    private List<Contenedor> contenedoresPlanta = [];
+    private IEnumerable<int> contenedoresSeleccionados = Array.Empty<int>();
+    private void CancelarCambioPlanta() { cambioPlantaVisible = false; cambioPlantaConfirmado = false; if (operarioCambioPlanta is not null) operarioCambioPlanta.IdPlanta = plantaAnteriorCambio; }
+    private Operario? operarioCambioPlanta;
+    private void GuardarSinContenedoresAsync() { contenedoresSeleccionados = Array.Empty<int>(); ConfirmarCambioPlantaAsync(); }
+    private void ConfirmarCambioPlantaAsync() { cambioPlantaVisible = false; cambioPlantaConfirmado = true; }
+    private async Task CambiarPlantaEnFormularioAsync(Operario operario, int? planta)
+    {
+        operario.IdPlanta = planta;
+        cambioPlantaConfirmado = false;
+        var original = operarios?.FirstOrDefault(o => o.IdOperario == operario.IdOperario);
+        var cargo = cargos?.FirstOrDefault(c => c.IdCargo == operario.IdCargo)?.Descripcion ?? string.Empty;
+        if (original?.IdPlanta is not int anterior || !planta.HasValue || anterior == planta || !cargo.Contains("conductor", StringComparison.OrdinalIgnoreCase)) return;
+        try { await PrepararCambioPlantaAsync(operario, anterior); }
+        catch (Exception ex) { operario.IdPlanta = anterior; errorMessage = $"No se pudieron cargar los contenedores: {ex.Message}"; }
+    }
+    private async Task PrepararCambioPlantaAsync(Operario operario, int anterior)
+    {
+        var disponibles = await Http.GetFromJsonAsync<List<Contenedor>>("api/contenedores") ?? [];
+        contenedoresPlanta = disponibles.Where(c => c.IdPlanta == anterior && string.Equals(c.EstadoFisico, "Disponible", StringComparison.OrdinalIgnoreCase) && !c.IdObraAsignada.HasValue && !c.IdSolicitudAsignada.HasValue).OrderBy(c => c.NumSerie).ToList();
+        operarioCambioPlanta = operario;
+        plantaAnteriorCambio = anterior; plantaDestinoCambio = operario.IdPlanta;
+        nombrePlantaAnterior = plantas?.FirstOrDefault(p => p.IdPlanta == anterior)?.Nombre;
+        nombrePlantaDestino = plantas?.FirstOrDefault(p => p.IdPlanta == plantaDestinoCambio)?.Nombre;
+        contenedoresSeleccionados = Array.Empty<int>(); cambioPlantaConfirmado = false; cambioPlantaVisible = true;
+    }
     private IGrid? grid;
     private IGrid? ausenciasGrid;
     private List<Operario>? operarios;
@@ -433,7 +478,19 @@
             }
             else
             {
-                var response = await Http.PutAsJsonAsync($"api/operarios/{editModel.IdOperario}", editModel);
+                var original = operarios?.FirstOrDefault(o => o.IdOperario == editModel.IdOperario);
+                var cargo = cargos?.FirstOrDefault(c => c.IdCargo == editModel.IdCargo)?.Descripcion ?? string.Empty;
+                var cambioConductor = cargo.Contains("conductor", StringComparison.OrdinalIgnoreCase) && original?.IdPlanta is int plantaAnterior && editModel.IdPlanta.HasValue && editModel.IdPlanta != plantaAnterior;
+                if (cambioConductor && (!cambioPlantaConfirmado || operarioCambioPlanta?.IdOperario != editModel.IdOperario || plantaAnteriorCambio != original!.IdPlanta || plantaDestinoCambio != editModel.IdPlanta))
+                {
+                    e.Cancel = true;
+                    await PrepararCambioPlantaAsync(editModel, original!.IdPlanta!.Value);
+                    return;
+                }
+                var response = cambioConductor
+                    ? await Http.PutAsJsonAsync($"api/operarios/{editModel.IdOperario}/cambio-planta", new { Operario = editModel, PlantaAnterior = plantaAnteriorCambio, Contenedores = contenedoresSeleccionados.ToArray() })
+                    : await Http.PutAsJsonAsync($"api/operarios/{editModel.IdOperario}", editModel);
+                cambioPlantaConfirmado = false;
                 if (!response.IsSuccessStatusCode)
                 {
                     var mensajeObj = await response.Content.ReadFromJsonAsync<MensajeApi>();

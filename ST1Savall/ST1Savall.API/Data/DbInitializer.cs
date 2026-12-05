@@ -7,6 +7,24 @@ namespace ST1Savall.API.Data;
 
 public static class DbInitializer
 {
+    public static Task AsegurarEstadoObraTerminadaAsync(ApplicationDbContext context) =>
+        context.Database.ExecuteSqlRawAsync(@"
+            IF OBJECT_ID(N'EstadosSolicitud', N'U') IS NOT NULL
+            BEGIN
+                IF COL_LENGTH('EstadosSolicitud', 'EstadoServicio') IS NULL
+                    EXEC(N'ALTER TABLE EstadosSolicitud ADD EstadoServicio INT NULL');
+                IF COLUMNPROPERTY(OBJECT_ID(N'EstadosSolicitud'), N'IdEstado', 'IsIdentity') = 1
+                    EXEC(N'
+                        INSERT INTO EstadosSolicitud (Descripcion, BgColor, TextColor, Filtrar, EstadoServicio)
+                        SELECT N''Obra terminada - espera de planta'', N''#f58220'', N''#ffffff'', 0, 5
+                        WHERE NOT EXISTS (SELECT 1 FROM EstadosSolicitud WITH (UPDLOCK, HOLDLOCK) WHERE EstadoServicio = 5)');
+                ELSE
+                    EXEC(N'
+                        INSERT INTO EstadosSolicitud (IdEstado, Descripcion, BgColor, TextColor, Filtrar, EstadoServicio)
+                        SELECT ISNULL(MAX(IdEstado), 0) + 1, N''Obra terminada - espera de planta'', N''#f58220'', N''#ffffff'', 0, 5
+                        FROM EstadosSolicitud WITH (UPDLOCK, HOLDLOCK)
+                        HAVING COUNT(CASE WHEN EstadoServicio = 5 THEN 1 END) = 0');
+            END");
     public static async Task InitializeAsync(
         ApplicationDbContext context,
         SageGestionDbContext sageGestionContext,
@@ -15,6 +33,64 @@ public static class DbInitializer
     {
         // Ensure database is created
         await context.Database.EnsureCreatedAsync();
+        foreach (var campo in new[] { "LatitudEntrega1", "LongitudEntrega1", "LatitudEntrega2", "LongitudEntrega2", "LatitudEntrega3", "LongitudEntrega3", "LatitudEntrega4", "LongitudEntrega4" })
+            await context.Database.ExecuteSqlRawAsync($"IF COL_LENGTH('Solicitudes', '{campo}') IS NULL ALTER TABLE Solicitudes ADD [{campo}] decimal(9,6) NULL;");
+        await context.Database.ExecuteSqlRawAsync("IF COL_LENGTH('Solicitudes', 'IdSolicitudAnteriorViaje') IS NULL ALTER TABLE Solicitudes ADD IdSolicitudAnteriorViaje int NULL;");
+        await context.Database.ExecuteSqlRawAsync(@"
+            IF OBJECT_ID(N'ObrasAux', N'U') IS NULL
+            BEGIN
+                CREATE TABLE ObrasAux (
+                    IdObrasAux INT IDENTITY(1,1) NOT NULL CONSTRAINT PK_ObrasAux PRIMARY KEY,
+                    Codigo CHAR(5) NOT NULL,
+                    EmailEncargado1 CHAR(150) NULL,
+                    EmailEncargado2 CHAR(150) NULL,
+                    CONSTRAINT UQ_ObrasAux_Codigo UNIQUE (Codigo)
+                );
+            END;");
+        await context.Database.ExecuteSqlRawAsync(@"
+            IF COL_LENGTH('ObrasAux', 'GenerarDI') IS NULL ALTER TABLE ObrasAux ADD GenerarDI bit NOT NULL CONSTRAINT DF_ObrasAux_GenerarDI DEFAULT 0;
+            IF COL_LENGTH('ObrasAux', 'Productor') IS NULL ALTER TABLE ObrasAux ADD Productor char(150) NULL;
+            IF COL_LENGTH('ObrasAux', 'Anyo') IS NULL ALTER TABLE ObrasAux ADD Anyo int NULL;
+            IF COL_LENGTH('ObrasAux', 'CodigoDI') IS NULL ALTER TABLE ObrasAux ADD CodigoDI char(3) NULL;
+            IF COL_LENGTH('ObrasAux', 'Contador') IS NULL ALTER TABLE ObrasAux ADD Contador int NULL;
+            IF COL_LENGTH('ObrasAux', 'ProductorNif') IS NULL ALTER TABLE ObrasAux ADD ProductorNif char(20) NULL;
+            IF COL_LENGTH('Parametros', 'Nima') IS NULL ALTER TABLE Parametros ADD Nima char(20) NULL;");
+        await context.Database.ExecuteSqlRawAsync("IF COL_LENGTH('Plantas', 'Cif') IS NULL ALTER TABLE Plantas ADD Cif nvarchar(20) NULL;");
+        await context.Database.ExecuteSqlRawAsync(@"
+            IF COL_LENGTH('Plantas', 'PathFirma') IS NULL ALTER TABLE Plantas ADD PathFirma nvarchar(255) NULL;
+            IF COL_LENGTH('Parametros', 'PathFirmaTransportista') IS NULL ALTER TABLE Parametros ADD PathFirmaTransportista nvarchar(255) NULL;");
+        await context.Database.ExecuteSqlRawAsync(@"
+            IF OBJECT_ID(N'DocumentosDi', N'U') IS NULL
+            BEGIN
+                CREATE TABLE DocumentosDi (
+                    Id int IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                    IdSolicitud int NOT NULL,
+                    Numero nvarchar(80) NOT NULL,
+                    FechaEmision datetime2 NOT NULL,
+                    Pdf varbinary(max) NOT NULL,
+                    CONSTRAINT FK_DocumentosDi_Solicitudes FOREIGN KEY (IdSolicitud) REFERENCES Solicitudes(IdSolicitud),
+                    CONSTRAINT UQ_DocumentosDi_Solicitud UNIQUE (IdSolicitud),
+                    CONSTRAINT UQ_DocumentosDi_Numero UNIQUE (Numero)
+                );
+            END;");
+        await context.Database.ExecuteSqlRawAsync(@"
+            IF OBJECT_ID(N'DocumentosDiHistorial', N'U') IS NULL
+                CREATE TABLE DocumentosDiHistorial (
+                    Id int IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                    IdDocumentoDi int NOT NULL,
+                    FechaSustitucion datetime2 NOT NULL,
+                    Pdf varbinary(max) NOT NULL,
+                    CONSTRAINT FK_DocumentosDiHistorial_DocumentosDi FOREIGN KEY (IdDocumentoDi) REFERENCES DocumentosDi(Id)
+                );");
+        await context.Database.ExecuteSqlRawAsync(@"
+            IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('Parametros') AND name = 'AutorizacionTransporte'
+                       AND (system_type_id <> TYPE_ID('char') OR max_length <> 20))
+            BEGIN
+                IF EXISTS (SELECT 1 FROM Parametros WHERE LEN(AutorizacionTransporte) > 20
+                           OR CONVERT(nvarchar(50), CONVERT(varchar(50), AutorizacionTransporte)) COLLATE Latin1_General_100_BIN2 <> AutorizacionTransporte COLLATE Latin1_General_100_BIN2)
+                    THROW 50001, 'No se puede convertir AutorizacionTransporte a char(20): revise los valores existentes.', 1;
+                ALTER TABLE Parametros ALTER COLUMN AutorizacionTransporte char(20) NULL;
+            END;");
         await context.Database.ExecuteSqlRawAsync("IF OBJECT_ID(N'FacturasCorreoEnvios', N'U') IS NULL CREATE TABLE FacturasCorreoEnvios (IdFacturaCorreoEnvio INT IDENTITY(1,1) NOT NULL PRIMARY KEY, Empresa NVARCHAR(10) NOT NULL, Numero NVARCHAR(30) NOT NULL, FechaEnvio DATETIME2 NOT NULL, Destinatarios NVARCHAR(1000) NOT NULL, CONSTRAINT UX_FacturasCorreoEnvios_Empresa_Numero UNIQUE (Empresa, Numero));");
         await context.Database.ExecuteSqlRawAsync(@"
             IF OBJECT_ID(N'HorariosObra', N'U') IS NULL
@@ -137,6 +213,12 @@ public static class DbInitializer
                 ALTER TABLE Contenedores
                 ADD CodigoArticulo NVARCHAR(20) NOT NULL CONSTRAINT DF_Contenedores_CodigoArticulo DEFAULT ('');
             END;
+
+            IF COL_LENGTH('Contenedores', 'IdObraAsignada') IS NULL
+                ALTER TABLE Contenedores ADD IdObraAsignada INT NULL;
+
+            IF COL_LENGTH('Contenedores', 'IdSolicitudAsignada') IS NULL
+                ALTER TABLE Contenedores ADD IdSolicitudAsignada INT NULL;
 
             IF OBJECT_ID('ContenedoresTipos', 'U') IS NULL
             BEGIN
@@ -343,6 +425,9 @@ public static class DbInitializer
                 IF COL_LENGTH('Solicitudes', 'ObservacionesConductor') IS NULL
                     ALTER TABLE Solicitudes ADD ObservacionesConductor VARCHAR(MAX) NULL;
 
+                IF COL_LENGTH('Solicitudes', 'ObservacionesConductorLeidas') IS NULL
+                    ALTER TABLE Solicitudes ADD ObservacionesConductorLeidas BIT NOT NULL CONSTRAINT DF_Solicitudes_ObservacionesConductorLeidas DEFAULT 0;
+
                 IF COL_LENGTH('Solicitudes', 'FechaAnulacion') IS NULL
                     ALTER TABLE Solicitudes ADD FechaAnulacion DATETIME2 NULL;
 
@@ -532,6 +617,12 @@ public static class DbInitializer
                     CREATE INDEX IX_SolicitudTiquesPesaje_IdPlanta_NumeroAlbaran
                         ON SolicitudTiquesPesaje (IdPlanta, NumeroAlbaran);
                 END;
+                IF COL_LENGTH('SolicitudTiquesPesaje', 'NumeroProducto') IS NULL
+                    ALTER TABLE SolicitudTiquesPesaje ADD NumeroProducto NVARCHAR(20) NULL;
+                IF OBJECT_ID('ArticulosTique', 'U') IS NULL
+                    CREATE TABLE ArticulosTique (Id INT IDENTITY(1,1) NOT NULL CONSTRAINT PK_ArticulosTique PRIMARY KEY, NumeroProducto NVARCHAR(20) NOT NULL, CodigoArticuloSage NVARCHAR(8) NOT NULL);
+                IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID('ArticulosTique') AND name = 'IX_ArticulosTique_NumeroProducto')
+                    CREATE UNIQUE INDEX IX_ArticulosTique_NumeroProducto ON ArticulosTique(NumeroProducto);
                 IF COL_LENGTH('Solicitudes', 'AlbaranSerieSage') IS NULL
                     ALTER TABLE Solicitudes ADD AlbaranSerieSage VARCHAR(2) NULL;
                 IF COL_LENGTH('Solicitudes', 'AlbaranNumeroSage') IS NULL
@@ -550,6 +641,10 @@ public static class DbInitializer
                 END;
                 IF COL_LENGTH('Solicitudes', 'CodigoAmbosEntrega') IS NULL
                     ALTER TABLE Solicitudes ADD CodigoAmbosEntrega NVARCHAR(20) NULL;
+                IF COL_LENGTH('Solicitudes', 'Codigo3Entrega') IS NULL
+                    ALTER TABLE Solicitudes ADD Codigo3Entrega NVARCHAR(20) NULL;
+                IF COL_LENGTH('Solicitudes', 'Codigo4Entrega') IS NULL
+                    ALTER TABLE Solicitudes ADD Codigo4Entrega NVARCHAR(20) NULL;
                 IF COL_LENGTH('Solicitudes', 'CodigoAmbosRecogida') IS NULL
                     ALTER TABLE Solicitudes ADD CodigoAmbosRecogida NVARCHAR(20) NULL;
             END
@@ -560,6 +655,9 @@ public static class DbInitializer
                 IF COL_LENGTH('Tareas', 'Recoger2') IS NULL ALTER TABLE Tareas ADD Recoger2 BIT NOT NULL CONSTRAINT DF_Tareas_Recoger2 DEFAULT (0);
                 IF COL_LENGTH('Tareas', 'Entrega1') IS NULL ALTER TABLE Tareas ADD Entrega1 BIT NOT NULL CONSTRAINT DF_Tareas_Entrega1 DEFAULT (0);
                 IF COL_LENGTH('Tareas', 'Entrega2') IS NULL ALTER TABLE Tareas ADD Entrega2 BIT NOT NULL CONSTRAINT DF_Tareas_Entrega2 DEFAULT (0);
+                IF COL_LENGTH('Tareas', 'Entrega3') IS NULL ALTER TABLE Tareas ADD Entrega3 BIT NOT NULL CONSTRAINT DF_Tareas_Entrega3 DEFAULT (0);
+                IF COL_LENGTH('Tareas', 'Entrega4') IS NULL ALTER TABLE Tareas ADD Entrega4 BIT NOT NULL CONSTRAINT DF_Tareas_Entrega4 DEFAULT (0);
+                IF COL_LENGTH('Tareas', 'NoSavall') IS NULL ALTER TABLE Tareas ADD NoSavall BIT NOT NULL CONSTRAINT DF_Tareas_NoSavall DEFAULT (0);
                 IF COL_LENGTH('Tareas', 'CreaAlbaran') IS NULL ALTER TABLE Tareas ADD CreaAlbaran BIT NOT NULL CONSTRAINT DF_Tareas_CreaAlbaran DEFAULT (0);
 
                 UPDATE Tareas SET Recoger1 = 0 WHERE Recoger1 IS NULL;
@@ -1016,7 +1114,7 @@ await context.Database.ExecuteSqlRawAsync(@"SET IDENTITY_INSERT Tareas ON;");
         }
         await context.SaveChangesAsync();
 
-        await context.Database.ExecuteSqlRawAsync(@"UPDATE EstadosSolicitud SET EstadoServicio = CASE WHEN IdEstado = 9 THEN 1 WHEN IdEstado = 8 THEN 2 WHEN IdEstado = 10 THEN 3 WHEN IdEstado = 5 THEN 4 ELSE NULL END;");
+        await AsegurarEstadoObraTerminadaAsync(context);
 
         var parametroDb = await context.Parametros.FirstOrDefaultAsync();
         if (parametroDb != null)
@@ -1261,7 +1359,7 @@ await context.Database.ExecuteSqlRawAsync(@"SET IDENTITY_INSERT Tareas ON;");
                 IF OBJECT_ID(N'Parametros', N'U') IS NOT NULL
                 BEGIN
                     IF COL_LENGTH('Parametros', 'AutorizacionTransporte') IS NULL
-                        ALTER TABLE Parametros ADD AutorizacionTransporte NVARCHAR(50) NULL;
+                        ALTER TABLE Parametros ADD AutorizacionTransporte CHAR(20) NULL;
                     IF COL_LENGTH('Parametros', 'UrlBasePublicaDeCa') IS NULL
                         ALTER TABLE Parametros ADD UrlBasePublicaDeCa NVARCHAR(255) NULL;
                 END;

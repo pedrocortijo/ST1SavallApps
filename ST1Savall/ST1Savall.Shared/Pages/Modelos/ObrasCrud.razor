@@ -201,7 +201,7 @@
                                  <DxTextBox @bind-Text="@o.Provincia" ReadOnly="true" />
                              </DxFormLayoutItem>
                             <DxFormLayoutItem Caption="NIMA (Gestor de residuos)" ColSpanMd="5" >
-                                <DxTextBox Text="@o.Nima" TextChanged="@((string valor) => o.Nima = LimitarTexto(valor, 30))" TextExpression="@(() => o.Nima)" MaxLength="30" />
+                                <DxTextBox Text="@o.Nima" TextChanged="@((string valor) => o.Nima = LimitarTexto(valor, 15))" TextExpression="@(() => o.Nima)" MaxLength="15" />
                             </DxFormLayoutItem>
                             <DxFormLayoutItem ColSpanMd="3" CssClass="d-flex align-items-center">
                                 <DxCheckBox @bind-Checked="@o.Bloqueada" LabelPosition="LabelPosition.Right">Bloqueada</DxCheckBox>

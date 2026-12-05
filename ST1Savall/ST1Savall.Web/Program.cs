@@ -20,6 +20,7 @@ builder.Services.AddDevExpressBlazor(options =>
 });
 // Add device-specific services used by the ST1Savall.Shared project
 builder.Services.AddSingleton<IFormFactor, FormFactor>();
+builder.Services.AddSingleton<IApiEndpointConfiguration, WebApiEndpointConfiguration>();
 
 // Configure authentication state provider using local storage (decoupled from direct DB access)
 builder.Services.AddCascadingAuthenticationState();

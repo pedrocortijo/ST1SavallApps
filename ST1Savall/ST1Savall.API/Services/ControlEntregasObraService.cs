@@ -53,6 +53,17 @@ public sealed class ControlEntregasObraService(ApplicationDbContext application,
         var obra = Normalizar(albaran.OBRA);
         var ahora = DateTime.Now;
 
+        // Solo las transferencias anticipadas consumen las entregas a cuenta.
+        // Si cambia la forma de pago, se conserva el movimiento para auditoría,
+        // pero deja de afectar al saldo.
+        if (Normalizar(albaran.FPAG) != "09")
+        {
+            foreach (var movimiento in existentes.Where(m => !m.Anulado))
+                Anular(movimiento, "Forma de pago distinta de 09", usuario, ahora);
+            if (existentes.Count > 0) await application.SaveChangesAsync(ct);
+            return;
+        }
+
         if (string.IsNullOrEmpty(obra))
         {
             foreach (var movimiento in existentes.Where(m => !m.Anulado))

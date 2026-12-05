@@ -12,6 +12,7 @@ namespace ST1Savall.Services
     {
         public string GetFormFactor() => DeviceInfo.Idiom.ToString();
         public string GetPlatform() => DeviceInfo.Platform + " - " + DeviceInfo.VersionString;
+        public string? GetApplicationVersion() => ApplicationDisplayVersion.Current;
         public async Task OpenUrlAsync(string url) => await Launcher.Default.OpenAsync(url);
 
         public async Task OpenFileAsync(string path)

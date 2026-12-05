@@ -57,10 +57,13 @@
                     <DxFormLayoutItem Caption="Código de Cliente" ColSpanMd="3" BeginRow="true" Enabled="@(!HasKeyParams)">
                         <DxTextBox @bind-Text="@cliente.Codigo" MaxLength="8" />
                     </DxFormLayoutItem>
-                    <DxFormLayoutItem Caption="CIF / NIF" ColSpanMd="3">
+                    <DxFormLayoutItem Caption="CIF / NIF *" ColSpanMd="3">
                         <DxTextBox @bind-Text="@cliente.Cif" MaxLength="16" />
                     </DxFormLayoutItem>
-                    <DxFormLayoutItem Caption="Nombre Fiscal" ColSpanMd="6" BeginRow="true">
+                    <DxFormLayoutItem Caption="NIMA" ColSpanMd="3">
+                        <DxTextBox @bind-Text="@cliente.Libre1" MaxLength="80" />
+                    </DxFormLayoutItem>
+                    <DxFormLayoutItem Caption="Nombre Fiscal *" ColSpanMd="6" BeginRow="true">
                         <DxTextBox @bind-Text="@cliente.Nombre" MaxLength="120" />
                     </DxFormLayoutItem>
                     <DxFormLayoutItem Caption="Nombre Comercial" ColSpanMd="6">
@@ -460,13 +463,38 @@
         </div>
     }
     
-    <DxMessageBox @bind-Visible="showConflictPopup" Text="@conflictMessage" Title="Incidencia" Type="MessageBoxType.Alert" RenderStyle="MessageBoxRenderStyle.Warning" Closed="OnConflictClosed" />
-    <DxMessageBox @bind-Visible="showBloqueoPopup"
-                  Text="@bloqueoPopupMessage"
-                  Title="Confirmar cambio de bloqueo"
-                  Type="MessageBoxType.Confirmation"
-                  RenderStyle="MessageBoxRenderStyle.Warning"
-                  Closed="OnBloqueoPopupClosed" />
+    <DxPopup @bind-Visible="showConflictPopup"
+             HeaderText="Incidencia"
+             Width="min(480px, 92vw)"
+             ShowFooter="true"
+             CloseOnEscape="true"
+             CloseOnOutsideClick="false">
+        <BodyContentTemplate>
+            <div style="overflow-wrap: anywhere; white-space: normal;">@conflictMessage</div>
+        </BodyContentTemplate>
+        <FooterContentTemplate>
+            <div class="d-flex justify-content-end w-100">
+                <DxButton Text="OK" RenderStyle="ButtonRenderStyle.Warning" Click="@(() => showConflictPopup = false)" />
+            </div>
+        </FooterContentTemplate>
+    </DxPopup>
+    <DxPopup @bind-Visible="showBloqueoPopup"
+             HeaderText="Confirmar cambio de bloqueo"
+             Width="min(480px, 92vw)"
+             ShowFooter="true"
+             CloseOnEscape="true"
+             CloseOnOutsideClick="false">
+        <BodyContentTemplate>
+            <div>Se van a @(bloqueoPendiente == true ? "bloquear" : "desbloquear") todas las obras en proceso.</div>
+            <div>¿Desea continuar?</div>
+        </BodyContentTemplate>
+        <FooterContentTemplate>
+            <div class="d-flex justify-content-end gap-2 w-100">
+                <DxButton Text="Cancelar" RenderStyle="ButtonRenderStyle.Secondary" Click="@(() => OnBloqueoPopupClosed(false))" />
+                <DxButton Text="Aceptar" RenderStyle="ButtonRenderStyle.Warning" Click="@(() => OnBloqueoPopupClosed(true))" />
+            </div>
+        </FooterContentTemplate>
+    </DxPopup>
 
     <DxPopup @bind-Visible="@poblacionPopupVisible"
              HeaderText="Gestión de Población"
@@ -533,7 +561,6 @@
     private bool showConflictPopup = false;
     private string? conflictMessage;
     private bool showBloqueoPopup;
-    private string? bloqueoPopupMessage;
     private bool? bloqueoPendiente;
     private bool loading = true;
     private string? errorMessage;
@@ -692,7 +719,7 @@
                     Nombre2 = "",
                     Nombre3erp = "",
                     Operacio = "",
-                    Pais = "",
+                    Pais = "034",
                     Plefact = "",
                     Poblacerp = "",
                     Poblacion = "",
@@ -1387,12 +1414,6 @@
         cliente.Fpag = val?.Trim();
     }
 
-    private void OnConflictClosed(bool ok)
-    {
-        showConflictPopup = false;
-        StateHasChanged();
-    }
-
     private Task SaveAsync() => GuardarClienteAsync(volverAlGuardar: true);
 
     private async Task<bool> GuardarCambiosAntesDeNavegarAsync()
@@ -1408,14 +1429,28 @@
         if (cliente == null) return false;
         var esNuevoCliente = !HasKeyParams;
         TrimClientFields(cliente);
+        errorMessage = null;
         
         // Basic validation
         if (string.IsNullOrWhiteSpace(cliente.Codigo))
         {
-            errorMessage = "El código de cliente es obligatorio.";
+            conflictMessage = "El código de cliente es obligatorio.";
+            showConflictPopup = true;
             return false;
         }
 
+        if (string.IsNullOrWhiteSpace(cliente.Nombre))
+        {
+            conflictMessage = "El nombre fiscal es obligatorio.";
+            showConflictPopup = true;
+            return false;
+        }
+        if (string.IsNullOrWhiteSpace(cliente.Cif))
+        {
+            conflictMessage = "El CIF / NIF es obligatorio.";
+            showConflictPopup = true;
+            return false;
+        }
         if (esNuevoCliente)
         {
             try
@@ -1478,7 +1513,8 @@
             }
             else if (response.StatusCode == System.Net.HttpStatusCode.Conflict)
             {
-                conflictMessage = $"El código de cliente '{cliente.Codigo}' ya ha sido registrado por otro usuario en este momento. Por favor, asigne otro código o intente de nuevo.";
+                var content = await response.Content.ReadAsStringAsync();
+                conflictMessage = ExtraerMensajeError(content, response.ReasonPhrase);
                 showConflictPopup = true;
             }
             else
@@ -1545,9 +1581,6 @@
         if (cliente == null || cliente.BloqCli == bloqueado) return;
 
         bloqueoPendiente = bloqueado;
-        bloqueoPopupMessage = bloqueado 
-            ? "Se van a bloquear todas las obras en proceso en este momento. ¿Desea continuar?" 
-            : "Se van a desbloquear todas las obras en proceso en este momento. ¿Desea continuar?";
         showBloqueoPopup = true;
         await InvokeAsync(StateHasChanged);
     }

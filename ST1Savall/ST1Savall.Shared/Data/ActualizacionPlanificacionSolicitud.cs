@@ -13,4 +13,5 @@ public class ActualizacionPlanificacionSolicitud
     public DateTime? FechaHoraFinPlanificada { get; set; }
     public int? DuracionPlanificadaMinutos { get; set; }
     public int Estado { get; set; }
+    public Solicitud? RutaCalculada { get; set; }
 }

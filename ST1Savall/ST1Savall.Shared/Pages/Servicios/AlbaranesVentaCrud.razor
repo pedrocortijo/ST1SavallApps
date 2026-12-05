@@ -2,15 +2,21 @@
 @using ST1Savall.Shared.Data
 @inject HttpClient Http
 @inject AuthenticationStateProvider AuthStateProvider
+@inject ST1Savall.Shared.Services.IAuthService AuthService
 @inject NavigationManager NavigationManager
 @inject IJSRuntime JSRuntime
 @implements IAsyncDisposable
 
 <PageTitle>Albaranes de venta</PageTitle>
 
+<DxPopup @bind-Visible="visorPdfVisible" HeaderText="@tituloPdf" Width="min(1000px, 95vw)" Height="90vh" ShowFooter="true">
+    <BodyContentTemplate>@if (pdfData is not null) { <iframe title="PDF del albarán" src="@pdfData" style="width:100%;height:100%;min-height:65vh;border:0"></iframe> }</BodyContentTemplate>
+    <FooterContentTemplate><button type="button" class="btn btn-secondary" @onclick="CerrarPdf">Cerrar</button></FooterContentTemplate>
+</DxPopup>
+
 <DxPopup Visible="@errorPopupVisible"
          VisibleChanged="@((bool visible) => errorPopupVisible = visible)"
-         HeaderText="No se ha podido guardar el albarán"
+         HeaderText="@tituloError"
          ShowFooter="true"
          Width="560px"
          HorizontalAlignment="HorizontalAlignment.Center"
@@ -70,13 +76,13 @@
         {
             <DxGrid @ref="grid" Data="@albaranes" KeyFieldName="Clave" EditMode="GridEditMode.PopupEditForm" EditModelSaving="OnEditModelSaving" DataItemDeleting="OnDataItemDeleting" PopupEditFormHeaderCssClass="bg-primary text-white" PopupEditFormHeaderText="Albarán de venta" PagerPosition="GridPagerPosition.Bottom" PageSize="20" AllowSort="true" ShowFilterRow="true" ShowSearchBox="true" SearchBoxNullText="Buscar en el resultado..." ColumnResizeMode="GridColumnResizeMode.ColumnsContainer" HorizontalScrollBarMode="ScrollBarMode.Auto" ValidationEnabled="false">
                 <Columns>
-                    <DxGridCommandColumn 
+                    <DxGridCommandColumn Width="145px"
                         NewButtonVisible="false" 
                         EditButtonVisible="false" 
                         DeleteButtonVisible="false">
                         <HeaderTemplate><button type="button" class="btn btn-sm btn-primary w-100" @onclick="() => grid?.StartEditNewRowAsync()"><i class="oi oi-plus me-1"></i> Nuevo</button></HeaderTemplate>
                         <CellDisplayTemplate>@{ var albaran = (AlbaranVentaEdicion)context.DataItem; }
-                            <div class="d-flex gap-1"><button type="button" class="btn btn-sm btn-outline-primary" title="Editar" @onclick="() => grid?.StartEditDataItemAsync(albaran)"><i class="oi oi-pencil"></i></button><button type="button" class="btn btn-sm btn-outline-danger" title="Eliminar" @onclick="() => grid?.ShowDataItemDeleteConfirmation(albaran)"><i class="oi oi-trash"></i></button>
+                            <div class="d-flex gap-1"><button type="button" class="btn btn-sm btn-outline-primary" title="Editar" @onclick="() => grid?.StartEditDataItemAsync(albaran)"><i class="oi oi-pencil"></i></button><button type="button" class="btn btn-sm btn-outline-danger" title="Eliminar" @onclick="() => grid?.ShowDataItemDeleteConfirmation(albaran)"><i class="oi oi-trash"></i></button><button type="button" class="btn btn-sm btn-outline-primary" title="@(albaran.PdfGenerado ? "Ver PDF del albarán" : "PDF no generado")" aria-label="Ver PDF del albarán" disabled="@(!albaran.PdfGenerado || cargandoPdf)" @onclick="() => AbrirPdfAsync(albaran)"><i class="oi oi-eye"></i></button>
                             </div>
                         </CellDisplayTemplate>
                     </DxGridCommandColumn>
@@ -184,12 +190,55 @@
     [SupplyParameterFromQuery(Name = "numero")] public string? NumeroSolicitado { get; set; }
     private IGrid? grid;
     private List<AlbaranVentaEdicion>? albaranes;
+    private bool visorPdfVisible, cargandoPdf;
+    private string? pdfData;
+    private IJSObjectReference? moduloPdf;
+    private string tituloPdf = "PDF del albarán";
+
+    private async Task AbrirPdfAsync(AlbaranVentaEdicion albaran)
+    {
+        if (!albaran.PdfGenerado || cargandoPdf) return;
+        cargandoPdf = true;
+        try
+        {
+            await SetupHeadersAsync();
+            var url = $"api/albaranes-venta/pdf?empresa={Uri.EscapeDataString(albaran.Empresa.Trim())}&numero={Uri.EscapeDataString(albaran.Numero.Trim())}&serie={Uri.EscapeDataString(albaran.Serie.Trim())}";
+            using var primeraRespuesta = await Http.GetAsync(url);
+            HttpResponseMessage response = primeraRespuesta;
+            HttpResponseMessage? respuestaRenovada = null;
+            if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized && await AuthService.RefreshAsync())
+            {
+                await SetupHeadersAsync();
+                response = respuestaRenovada = await Http.GetAsync(url);
+            }
+            using var descartarRespuestaRenovada = respuestaRenovada;
+            if (!response.IsSuccessStatusCode)
+            {
+                if (response.StatusCode == System.Net.HttpStatusCode.NotFound) albaran.PdfGenerado = false;
+                var detalle = response.StatusCode == System.Net.HttpStatusCode.Unauthorized
+                    ? "La sesión ha caducado. Vuelva a iniciar sesión."
+                    : $"La API ha respondido con el código {(int)response.StatusCode}.";
+                await MostrarErrorAsync($"No se ha podido abrir el PDF del albarán. {detalle}", "No se ha podido abrir el PDF");
+                return;
+            }
+            moduloPdf ??= await JSRuntime.InvokeAsync<IJSObjectReference>("import", "./_content/ST1Savall.Shared/js/visorPdf.js");
+            if (pdfData is not null) await moduloPdf.InvokeVoidAsync("liberar", pdfData);
+            pdfData = await moduloPdf.InvokeAsync<string>("crear", await response.Content.ReadAsByteArrayAsync());
+            tituloPdf = $"Albarán {albaran.Serie.Trim()}-{albaran.Numero.Trim()}";
+            visorPdfVisible = true;
+        }
+        catch (Exception ex) { await MostrarErrorAsync($"No se ha podido abrir el PDF del albarán: {ex.Message}", "No se ha podido abrir el PDF"); }
+        finally { cargandoPdf = false; }
+    }
+
+    private async Task CerrarPdf() { visorPdfVisible = false; if (pdfData is not null && moduloPdf is not null) await moduloPdf.InvokeVoidAsync("liberar", pdfData); pdfData = null; }
     private List<CodigoNombre> clientesSage = [];
     private List<CodigoNombre> obrasSage = [];
     private List<ClienteSage50> clientesSageDatos = [];
     private List<FpagSage50> formasPago = [];
     private List<ArticuloSage50> articulosSage = [];
     private string? errorMessage;
+    private string tituloError = "No se ha podido guardar el albarán";
     private bool errorPopupVisible;
     private bool guardandoAlbaran;
     private bool abrirAlbaranSolicitado;
@@ -295,6 +344,11 @@
     public void AjustarColumnasPorCambioAncho() => grid?.AutoFitColumnWidths();
     public async ValueTask DisposeAsync()
     {
+        if (moduloPdf is not null)
+        {
+            try { if (pdfData is not null) await moduloPdf.InvokeVoidAsync("liberar", pdfData); await moduloPdf.DisposeAsync(); }
+            catch (JSDisconnectedException) { }
+        }
         if (observandoAnchoGrid)
         {
             try { await JSRuntime.InvokeVoidAsync("st1AlbaranesGrid.dispose", contenedorGrid); }
@@ -339,9 +393,10 @@
             await InvokeAsync(StateHasChanged);
         }
     }
-    private async Task MostrarErrorAsync(string mensaje)
+    private async Task MostrarErrorAsync(string mensaje, string titulo = "No se ha podido guardar el albarán")
     {
         errorMessage = mensaje;
+        tituloError = titulo;
         errorPopupVisible = true;
         await InvokeAsync(StateHasChanged);
     }

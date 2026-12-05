@@ -1,0 +1,105 @@
+@page "/modelos/control-ovp"
+@using System.Net.Http.Json
+@using ST1Savall.Shared.Data
+@inject HttpClient Http
+@inject AuthenticationStateProvider AuthStateProvider
+@inject NavigationManager NavigationManager
+
+<PageTitle>Control OVP</PageTitle>
+
+<style>
+    .ovp-caducada, .ovp-caducada td {
+        background-color: #fde7e9 !important;
+        color: #b42318 !important;
+    }
+</style>
+
+<div class="container-fluid py-0">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <div><h2 class="fw-bold text-primary mb-1">Control OVP</h2><p class="text-muted mb-0">Licencias y contenedores registrados en las obras</p></div>
+        <a href="/modelos/obrasmnto" class="btn btn-outline-secondary btn-sm">Volver a obras</a>
+    </div>
+    @if (error is not null)
+    {
+        <div class="alert alert-danger" role="alert">@error</div>
+    }
+    else if (filas is null)
+    {
+        <p>Cargando control OVP...</p>
+    }
+    else
+    {
+        <DxGrid Data="@filas" KeyFieldName="Id" PageSize="20" ShowSearchBox="true" ShowFilterRow="true" AllowSort="true" ColumnResizeMode="GridColumnResizeMode.ColumnsContainer" CssClass="w-100" CustomizeElement="ResaltarCaducadas">
+            <Columns>
+                <DxGridDataColumn Caption="Obra" Width="95px" AllowSort="false">
+                    <CellDisplayTemplate Context="celda">
+                        @{ var fila = (FilaOvp)celda.DataItem; }
+                        <button type="button" class="btn btn-outline-primary btn-sm" title="Abrir control OVP de la obra" @onclick="() => AbrirObra(fila.Codigo)"><i class="oi oi-pencil"></i> Abrir</button>
+                    </CellDisplayTemplate>
+                </DxGridDataColumn>
+                <DxGridDataColumn FieldName="Codigo" Caption="Código" Width="90px" />
+                <DxGridDataColumn FieldName="Obra" Caption="Obra" />
+                <DxGridDataColumn FieldName="Cliente" Caption="Cliente" />
+                <DxGridDataColumn FieldName="Contenedores" Caption="Contenedores en obra" />
+                <DxGridDataColumn FieldName="Activa" Caption="Activa" Width="90px" @bind-FilterRowValue="filtroActiva" FilterRowOperatorType="GridFilterRowOperatorType.Equal" />
+                <DxGridDataColumn FieldName="Licencia" Caption="Núm. licencia" />
+                <DxGridDataColumn FieldName="Inicio" Caption="Fecha inicio" DisplayFormat="dd/MM/yyyy" Width="125px" />
+                <DxGridDataColumn FieldName="Fin" Caption="Fecha fin" DisplayFormat="dd/MM/yyyy" Width="125px" />
+            </Columns>
+        </DxGrid>
+        <p class="text-muted small mt-2">Los contenedores se muestran por obra según su último movimiento registrado; no están vinculados individualmente a cada licencia.</p>
+    }
+</div>
+
+@code {
+    private sealed record FilaOvp(int Id, string Codigo, string Obra, string Cliente, string Contenedores, bool Activa, string? Licencia, DateTime? Inicio, DateTime? Fin);
+    private List<FilaOvp>? filas;
+    private string? error;
+    private object? filtroActiva = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var estado = await AuthStateProvider.GetAuthenticationStateAsync();
+            var token = estado.User.FindFirst("token")?.Value;
+            if (!string.IsNullOrEmpty(token))
+                Http.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+
+            var licenciasTask = Http.GetFromJsonAsync<List<ObrasOVP>>("api/obras-ovp");
+            var obrasTask = Http.GetFromJsonAsync<List<Obra>>("api/obras");
+            var movimientosTask = Http.GetFromJsonAsync<List<Solicitud>>("api/solicitudes/con-contenedores");
+            await Task.WhenAll(licenciasTask, obrasTask, movimientosTask);
+            var licencias = await licenciasTask ?? [];
+            var obras = await obrasTask ?? [];
+            var movimientos = await movimientosTask ?? [];
+            var ultimos = new Dictionary<string, (Solicitud Solicitud, bool Entrega)>(StringComparer.OrdinalIgnoreCase);
+            foreach (var movimiento in movimientos.OrderBy(s => s.FechaTarea ?? s.FechaSolicitud ?? DateTime.MinValue).ThenBy(s => s.IdSolicitud))
+            {
+                foreach (var codigo in new[] { movimiento.CodigoEntrega, movimiento.CodigoAmbosEntrega, movimiento.Codigo3Entrega, movimiento.Codigo4Entrega }.Where(c => !string.IsNullOrWhiteSpace(c)))
+                    ultimos[codigo!.Trim()] = (movimiento, true);
+                foreach (var codigo in new[] { movimiento.CodigoRecogida, movimiento.CodigoAmbosRecogida }.Where(c => !string.IsNullOrWhiteSpace(c)))
+                    ultimos[codigo!.Trim()] = (movimiento, false);
+            }
+
+            filas = licencias.Select(licencia =>
+            {
+                var codigo = licencia.IdObra.Trim();
+                var obra = obras.FirstOrDefault(o => string.Equals(o.Codigo?.Trim(), codigo, StringComparison.OrdinalIgnoreCase));
+                var series = ultimos.Where(x => x.Value.Entrega && obra is not null && x.Value.Solicitud.IdCliente == obra.IdObra)
+                    .Select(x => x.Key).OrderBy(x => x);
+                return new FilaOvp(licencia.IdObrasOVP, codigo, obra?.Descripcion ?? "", obra?.NombreCliente ?? "", string.Join(", ", series), licencia.RequiereOVP, licencia.NumLicenciaOVP, licencia.FechaInicioOVP, licencia.FechaFinOVP);
+            }).ToList();
+        }
+        catch (Exception ex) { error = $"No se ha podido cargar el control OVP: {ex.Message}"; }
+    }
+
+    private void ResaltarCaducadas(GridCustomizeElementEventArgs e)
+    {
+        if ((e.ElementType == GridElementType.DataRow || e.ElementType == GridElementType.DataCell)
+            && e.Grid.GetDataItem(e.VisibleIndex) is FilaOvp fila && fila.Activa && fila.Fin?.Date < DateTime.Today)
+            e.CssClass = "ovp-caducada";
+    }
+
+    private void AbrirObra(string codigo) => NavigationManager.NavigateTo($"/modelos/obrasmnto/edit/{Uri.EscapeDataString(codigo)}?tab=ovp");
+}

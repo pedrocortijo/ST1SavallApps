@@ -22,6 +22,8 @@
     }
     .solicitudes-grid {
         font-size: 0.8rem !important;
+        width: 100%;
+        max-width: 100%;
     }
     .solicitudes-grid th,
     .solicitudes-grid td {
@@ -31,13 +33,13 @@
     }
 </style>
 
-<div class="container-fluid py-0">
-    <div class="d-flex justify-content-between align-items-center mb-4">
+<div class="container-fluid py-0" style="min-width: 0;">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
         <div>
             <h2 class="fw-bold text-primary mb-1">Solicitudes de servicios</h2>
             <p class="text-muted mb-0">Gestión de solicitudes.</p>
         </div>
-        <div class="d-flex gap-2">
+        <div class="d-flex flex-wrap gap-2">
             <NavLink href="/servicios/asignacion-secuencial" class="btn btn-warning text-dark btn-sm fw-bold">
                 <i class="oi oi-bolt me-1"></i> Programación
             </NavLink>
@@ -74,12 +76,22 @@
 
 
 <DxPopup Visible="@(solicitudPendienteEliminar is not null)" HeaderText="Confirmar eliminación" ShowFooter="true" Width="480px" HorizontalAlignment="HorizontalAlignment.Center" VerticalAlignment="VerticalAlignment.Center">
-    <BodyContentTemplate><div class="py-2 d-flex align-items-center gap-3"><i class="oi oi-warning text-warning fs-3"></i><p class="mb-0">¿Está seguro de que desea eliminar la solicitud de <strong>@solicitudPendienteEliminar?.NombreCliente</strong>?</p></div></BodyContentTemplate>
-    <FooterContentTemplate><div class="d-flex justify-content-end gap-2 w-100"><DxButton Text="Cancelar" RenderStyle="ButtonRenderStyle.Secondary" Click="CancelarEliminacion" /><DxButton Text="Eliminar" RenderStyle="ButtonRenderStyle.Danger" Click="EliminarConfirmadoAsync" /></div></FooterContentTemplate>
+    <BodyContentTemplate><div class="py-2 d-flex align-items-center gap-3"><i class="oi oi-warning text-warning fs-3"></i><div><p>¿Está seguro de que desea eliminar la solicitud de <strong>@solicitudPendienteEliminar?.NombreCliente</strong>?</p>@if (diPendienteEliminar is not null) { <p class="mb-0">Tiene asociado el DI <strong>@diPendienteEliminar.Numero</strong>. ¿Desea eliminar también el DI y su historial? Si no desea borrarlos, cancele la operación.</p> }</div></div></BodyContentTemplate>
+    <FooterContentTemplate><div class="d-flex justify-content-end gap-2 w-100"><DxButton Text="Cancelar" RenderStyle="ButtonRenderStyle.Secondary" Click="CancelarEliminacion" /><DxButton Text="@(diPendienteEliminar is null ? "Eliminar" : "Eliminar solicitud y DI")" RenderStyle="ButtonRenderStyle.Danger" Click="EliminarConfirmadoAsync" /></div></FooterContentTemplate>
 </DxPopup>
 
-    <div class="card shadow-sm">
-        <div class="card-body p-0">
+<DxPopup Visible="@(solicitudAviso is not null)" HeaderText="Nuevo aviso para el servicio" ShowFooter="true" Width="520px">
+    <BodyContentTemplate>
+        <p>Servicio #@solicitudAviso?.IdSolicitud · @solicitudAviso?.NombreCliente</p>
+        <label for="textoAviso" class="form-label">Texto del aviso</label>
+        <textarea id="textoAviso" class="form-control" rows="5" @bind="textoAviso"></textarea>
+        @if (!string.IsNullOrEmpty(errorAviso)) { <div class="text-danger mt-2">@errorAviso</div> }
+    </BodyContentTemplate>
+    <FooterContentTemplate><div class="d-flex justify-content-end gap-2 w-100"><DxButton Text="Cancelar" Enabled="@(!guardandoAviso)" Click="CerrarAviso" /><DxButton Text="Guardar aviso" RenderStyle="ButtonRenderStyle.Primary" Enabled="@(!guardandoAviso)" Click="GuardarAvisoAsync" /></div></FooterContentTemplate>
+</DxPopup>
+
+    <div class="card shadow-sm w-100" style="min-width: 0;">
+        <div class="card-body p-0" style="min-width: 0;">
             @if (solicitudes == null || operarios == null)
             {
                 <div class="p-5 text-center">
@@ -131,6 +143,7 @@
                 <DxGrid CssClass="solicitudes-grid"
                         Data="@GetFilteredSolicitudes()"
                         KeyFieldName="IdSolicitud"
+                        HorizontalScrollBarMode="ScrollBarMode.Auto"
                         PagerPosition="GridPagerPosition.Bottom"
                         PageSize="20"
                         LayoutAutoLoading="OnGridLayoutAutoLoading"
@@ -141,7 +154,7 @@
                     ColumnResizeMode="GridColumnResizeMode.NextColumn"
                     CustomizeElement="@OnCustomizeElement">
                     <Columns>
-                        <DxGridCommandColumn Width="115px" NewButtonVisible="false" EditButtonVisible="false" DeleteButtonVisible="false">
+                        <DxGridCommandColumn Width="150px" NewButtonVisible="false" EditButtonVisible="false" DeleteButtonVisible="false">
                             <HeaderTemplate>
                                 <button class="btn btn-sm btn-primary d-flex align-items-center justify-content-center shadow-sm w-100" 
                                         @onclick="NavigateToCreate"
@@ -175,6 +188,7 @@
                                                 title="Eliminar">
                                             <i class="oi oi-trash" style="font-size: 0.9rem;"></i>
                                         </button>
+                                        <button type="button" class="btn btn-sm d-flex align-items-center justify-content-center shadow-sm" style="width: 32px; height: 32px; @GetEditButtonStyle(sol)" @onclick="() => AbrirAviso(sol)" @onclick:stopPropagation title="Enviar aviso" aria-label="Enviar aviso"><i class="oi oi-bell"></i></button>
                                         @if (sol.Bloqueado)
                                         {
                                             <i class="oi oi-lock-locked text-danger ms-1" style="font-size: 1.1rem;" title="Solicitud bloqueada"></i>
@@ -194,7 +208,7 @@
                                 }
                             </CellDisplayTemplate>
                         </DxGridDataColumn>
-                        <DxGridDataColumn FieldName="NombreCliente" Caption="Cliente" Width="220px">
+                        <DxGridDataColumn FieldName="NombreCliente" Caption="Cliente" MinWidth="200">
                             <CellDisplayTemplate>
                                 @{
                                     var sol = (Solicitud)context.DataItem;
@@ -208,7 +222,7 @@
                                 }
                             </CellDisplayTemplate>
                         </DxGridDataColumn>
-                        <DxGridDataColumn FieldName="NombreObra" Caption="Obra" Width="200px" />
+                        <DxGridDataColumn FieldName="NombreObra" Caption="Obra" MinWidth="180" />
                         <DxGridDataColumn FieldName="TipoTareaDescripcion" Caption="Tarea" Width="90px">
                             <CellDisplayTemplate>
                                 @{
@@ -246,10 +260,31 @@
 </div>
 
 @code {
+    private Solicitud? solicitudAviso;
+    private string textoAviso = string.Empty;
+    private string? errorAviso;
+    private bool guardandoAviso;
+    private void AbrirAviso(Solicitud solicitud) { solicitudAviso = solicitud; textoAviso = string.Empty; errorAviso = null; }
+    private void CerrarAviso() { if (!guardandoAviso) solicitudAviso = null; }
+    private async Task GuardarAvisoAsync()
+    {
+        if (solicitudAviso is null || guardandoAviso) return;
+        if (string.IsNullOrWhiteSpace(textoAviso)) { errorAviso = "Escriba el texto del aviso."; return; }
+        guardandoAviso = true;
+        try {
+            var response = await Http.PostAsJsonAsync($"api/solicitudes/{solicitudAviso.IdSolicitud}/avisos", new { Texto = textoAviso });
+            if (!response.IsSuccessStatusCode) { errorAviso = $"No se pudo guardar el aviso ({(int)response.StatusCode})."; return; }
+            solicitudAviso = null;
+            await LoadDataAsync();
+        } catch (Exception ex) { errorAviso = $"No se pudo guardar el aviso: {ex.Message}"; }
+        finally { guardandoAviso = false; }
+    }
     private List<Solicitud>? solicitudes;
     private List<Operario>? operarios;
     private string? errorMessage;
     private Solicitud? solicitudPendienteEliminar;
+    private DiAsociado? diPendienteEliminar;
+    private sealed class DiAsociado { public bool Existe { get; set; } public int? Id { get; set; } public string? Numero { get; set; } }
     private int selectedConductorId = -1;
     private int selectedTareaId = -1;
     private int selectedEstadoId = -1;
@@ -445,30 +480,52 @@
         return Task.CompletedTask;
     }
 
-    private Task ConfirmDelete(Solicitud sol)
+    private async Task ConfirmDelete(Solicitud sol)
     {
-        solicitudPendienteEliminar = sol;
-        return Task.CompletedTask;
+        try
+        {
+            errorMessage = null;
+            await SetupHeadersAsync();
+            var response = await Http.GetAsync($"api/solicitudes/{sol.IdSolicitud}/di-asociado");
+            if (!response.IsSuccessStatusCode)
+            {
+                errorMessage = $"No se ha podido comprobar si existe un DI asociado: {response.ReasonPhrase}";
+                return;
+            }
+            var di = await response.Content.ReadFromJsonAsync<DiAsociado>();
+            if (di is null || (di.Existe && !di.Id.HasValue))
+            {
+                errorMessage = "No se ha podido comprobar si existe un DI asociado.";
+                return;
+            }
+            diPendienteEliminar = di.Existe ? di : null;
+            solicitudPendienteEliminar = sol;
+        }
+        catch (Exception ex) { errorMessage = $"No se ha podido comprobar si existe un DI asociado: {ex.Message}"; }
     }
 
     private void CancelarEliminacion()
     {
         solicitudPendienteEliminar = null;
+        diPendienteEliminar = null;
     }
 
     private async Task EliminarConfirmadoAsync()
     {
         var sol = solicitudPendienteEliminar;
+        var idDi = diPendienteEliminar?.Id;
         solicitudPendienteEliminar = null;
+        diPendienteEliminar = null;
         if (sol is null) return;
 
         try
         {
             await SetupHeadersAsync();
-            var response = await Http.DeleteAsync($"api/solicitudes/{sol.IdSolicitud}");
+            var response = await Http.DeleteAsync($"api/solicitudes/{sol.IdSolicitud}" + (idDi.HasValue ? $"?confirmarIdDi={idDi.Value}" : ""));
             if (!response.IsSuccessStatusCode)
             {
-                errorMessage = $"Error al borrar solicitud: {response.ReasonPhrase}";
+                var error = await response.Content.ReadFromJsonAsync<ErrorEliminacion>();
+                errorMessage = $"Error al borrar solicitud: {error?.Message ?? response.ReasonPhrase}";
                 return;
             }
             await LoadDataAsync();
@@ -478,6 +535,8 @@
             errorMessage = $"Error al borrar: {ex.Message}";
         }
     }
+
+    private sealed class ErrorEliminacion { public string? Message { get; set; } }
 
     private void OnCustomizeElement(GridCustomizeElementEventArgs e)
     {

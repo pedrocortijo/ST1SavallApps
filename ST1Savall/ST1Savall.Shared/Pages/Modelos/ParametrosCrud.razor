@@ -7,6 +7,40 @@
 
 <PageTitle>Gestión de Parámetros</PageTitle>
 
+<style>
+    .sage-connection-header {
+        background: #f1f3f5;
+        border-left: 5px solid #adb5bd;
+        color: #343a40 !important;
+    }
+    .sage-connection-header strong {
+        color: #495057;
+        font-weight: 800;
+    }
+    .sage-connection-instance {
+        color: #495057;
+        font-weight: 600;
+    }
+</style>
+
+<DxPopup Visible="@reinicioAplicacionVisible"
+         HeaderText="Reinicio necesario"
+         ShowCloseButton="false"
+         CloseOnOutsideClick="false"
+         ShowFooter="true"
+         Width="440px"
+         HorizontalAlignment="HorizontalAlignment.Center"
+         VerticalAlignment="VerticalAlignment.Center">
+    <BodyContentTemplate>
+        <p class="mb-0">La empresa Sage se ha guardado. Debe reiniciar la aplicación para recargar toda la información con la nueva empresa.</p>
+    </BodyContentTemplate>
+    <FooterContentTemplate>
+        <div class="d-flex justify-content-end w-100">
+            <DxButton Text="Reiniciar ahora" RenderStyle="ButtonRenderStyle.Primary" IconCssClass="oi oi-reload" Click="ReiniciarAplicacion" />
+        </div>
+    </FooterContentTemplate>
+</DxPopup>
+
 <DxPopup Visible="@passwordModalVisible"
          HeaderText="Acceso a Parámetros"
          ShowCloseButton="false"
@@ -53,6 +87,95 @@
         </div>
     }
 
+    <div class="card shadow-sm mb-4">
+        <div class="card-header sage-connection-header d-flex justify-content-between align-items-center">
+            <div>
+                <strong>Conexión Sage 50</strong>
+                <div class="small sage-connection-instance">Instancia: @SageInstanciaTexto</div>
+            </div>
+        </div>
+        <div class="card-body">
+            @if (!string.IsNullOrWhiteSpace(sageError))
+            {
+                <div class="alert alert-warning mb-3">@sageError</div>
+            }
+            <div class="row g-3 align-items-end mb-4">
+                <div class="col-md-5">
+                    <label class="form-label">Servidor SQL Sage</label>
+                    <DxTextBox @bind-Text="sageServidorEdicion" NullText="Nombre o dirección del servidor" CssClass="w-100" />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label">Instancia SQL</label>
+                    <DxTextBox @bind-Text="sageInstanciaEdicion" NullText="Instancia predeterminada" CssClass="w-100" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Usuario Sage</label>
+                    <DxTextBox @bind-Text="sageUsuarioEdicion" CssClass="w-100" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Contraseña Sage</label>
+                    <DxTextBox @bind-Text="sageContrasenaEdicion" CssClass="w-100" />
+                </div>
+                <div class="col-md-3 d-flex justify-content-md-end">
+                    <DxButton Text="Guardar instancia"
+                              IconCssClass="oi oi-check"
+                              RenderStyle="ButtonRenderStyle.Primary"
+                              Click="GuardarInstanciaSageAsync" />
+                </div>
+            </div>
+            <div class="row g-3 align-items-end mb-3">
+                <div class="col-sm-4 col-lg-3">
+                    <label class="form-label">Ejercicio Sage</label>
+                    <DxSpinEdit @bind-Value="ejercicioConsultaSage"
+                                @bind-Value:after="ActualizarEmpresasAsync"
+                                MinValue="2000"
+                                MaxValue="2100"
+                                CssClass="w-100" />
+                </div>
+                <div class="col-sm-8 col-lg-9 small text-muted pb-2">
+                    @if (cargandoEmpresas)
+                    {
+                        <span><span class="spinner-border spinner-border-sm me-1" role="status"></span> Cargando empresas para el ejercicio @ejercicioConsultaSage...</span>
+                    }
+                    else
+                    {
+                        <span>El listado se obtiene automáticamente para el ejercicio @ejercicioConsultaSage.</span>
+                    }
+                </div>
+            </div>
+            <label class="form-label">Empresa Sage</label>
+            <DxComboBox Data="@sageEmpresas"
+                        TData="SageEmpresaDisponible"
+                        TValue="string"
+                        TextFieldName="Descripcion"
+                        ValueFieldName="BdEmpresa"
+                        Value="@baseEmpresaSeleccionada"
+                        ValueChanged="CambiarEmpresa"
+                        NullText="Seleccione una empresa"
+                        SearchMode="ListSearchMode.AutoSearch"
+                        SearchFilterCondition="ListSearchFilterCondition.Contains"
+                        ClearButtonVisible="true"
+                        Enabled="@(!cargandoEmpresas)"
+                        CssClass="w-100" />
+            @if (empresaSageSeleccionada is not null)
+            {
+                <div class="row mt-3 small">
+                    <div class="col-md-4"><strong>Gestión:</strong> @empresaSageSeleccionada.BdEmpresa</div>
+                    <div class="col-md-4"><strong>Común:</strong> @empresaSageSeleccionada.BdComun</div>
+                    <div class="col-md-4"><strong>CIF:</strong> @empresaSageSeleccionada.Cif</div>
+                </div>
+                <div class="mt-3 d-flex gap-2">
+                    <button class="btn btn-primary" @onclick="GuardarEmpresaSageAsync" disabled="@empresaSageSeleccionada.Inactivo">Guardar y aplicar</button>
+                    <button class="btn btn-outline-secondary" @onclick="VerificarSageAsync">Verificar conexión</button>
+                </div>
+            }
+            @if (!string.IsNullOrWhiteSpace(sageMensaje))
+            {
+                <div class="alert alert-info mt-3 mb-0">@sageMensaje</div>
+            }
+        </div>
+    </div>
+
     <div class="card shadow-sm">
         <div class="card-body p-0">
             @if (parametros is null)
@@ -94,7 +217,7 @@
                                 <div class="d-flex gap-1">
                                     <button class="btn btn-sm btn-outline-primary d-flex align-items-center justify-content-center shadow-sm"
                                             style="width: 32px; height: 32px;"
-                                            @onclick="() => grid?.StartEditDataItemAsync(parametro)"
+                                            @onclick="() => AbrirEdicionParametroAsync(parametro)"
                                             @onclick:stopPropagation title="Editar">
                                         <i class="oi oi-pencil" style="font-size: 0.9rem;"></i>
                                     </button>
@@ -115,11 +238,29 @@
                     </Columns>
                     <EditFormTemplate Context="EditFormContext">
                         @{ var parametro = (Parametro)EditFormContext.EditModel; }
+                        <ErrorBoundary>
+                            <ChildContent>
                         <DxTabs CssClass="w-100">
                             <DxTabPage Text="Datos generales">
                                 <DxFormLayout CssClass="w-100 p-3">
-                                    <DxFormLayoutItem Caption="Empresa *" ColSpanMd="12">
-                                        <DxTextBox @bind-Text="parametro.Empresa" />
+                                    <DxFormLayoutItem ColSpanMd="12">
+                                        <div class="row g-2 w-100">
+                                            <div class="col-12 col-md-5">
+                                                <label class="form-label">Empresa *</label>
+                                                <DxTextBox @bind-Text="parametro.Empresa" />
+                                            </div>
+                                            <div class="col-12 col-md-3">
+                                                <label class="form-label">NIMA</label>
+                                                <DxTextBox @bind-Text="parametro.Nima" MaxLength="20" />
+                                            </div>
+                                            <div class="col-12 col-md-4">
+                                                <label class="form-label">Nº autoriz. transp.</label>
+                                                <DxTextBox @bind-Text="parametro.AutorizacionTransporte" MaxLength="20" />
+                                            </div>
+                                        </div>
+                                    </DxFormLayoutItem>
+                                    <DxFormLayoutItem Caption="Firma del transportista" ColSpanMd="12">
+                                        <FirmaConfiguracionEditor @bind-Value="parametro.PathFirmaTransportista" />
                                     </DxFormLayoutItem>
                                     <DxFormLayoutItem Caption="Email receptor *" ColSpanMd="12">
                                         <DxTextBox @bind-Text="parametro.ReceiverEmail" />
@@ -202,9 +343,6 @@
                                         </DxTextBox>
                                     </DxFormLayoutItem>
                                     <DxFormLayoutGroup Caption="Normativa DeCA (Control de Transporte)" ColSpanMd="12">
-                                        <DxFormLayoutItem Caption="Autorización de Transporte (Tarjeta)" ColSpanMd="6">
-                                            <DxTextBox @bind-Text="parametro.AutorizacionTransporte" NullText="Nº de autorización de transportista (ej. MDPE-12345678)..." />
-                                        </DxFormLayoutItem>
                                         <DxFormLayoutItem Caption="URL Pública Base para QR" ColSpanMd="12" BeginRow="true">
                                             <DxTextBox @bind-Text="parametro.UrlBasePublicaDeCa" NullText="URL pública del servidor para inspección (ej. https://savall.app)..." />
                                         </DxFormLayoutItem>
@@ -340,6 +478,11 @@
                                 </DxFormLayout>
                             </DxTabPage>
                         </DxTabs>
+                            </ChildContent>
+                            <ErrorContent Context="ex">
+                                <div class="alert alert-danger" role="alert">No se pudo mostrar el formulario de parámetros: @ex.GetBaseException().Message</div>
+                            </ErrorContent>
+                        </ErrorBoundary>
                     </EditFormTemplate>
                 </DxGrid>
             }
@@ -359,6 +502,20 @@
     private string inputPassword = string.Empty;
     private string? passwordError;
     private string configuredAdminPassword = "Admin123!";
+    private readonly List<SageEmpresaDisponible> sageEmpresas = [];
+    private SageEmpresaDisponible? empresaSageSeleccionada;
+    private SageSqlInstanciaConfiguracion? sageInstancia;
+    private string sageServidorEdicion = string.Empty;
+    private string? sageInstanciaEdicion;
+    private string? sageUsuarioEdicion;
+    private string? sageContrasenaEdicion;
+    private string? baseEmpresaSeleccionada;
+    private string? sageError;
+    private string? sageMensaje;
+    private bool cargandoEmpresas;
+    private bool reinicioAplicacionVisible;
+    private int ejercicioConsultaSage = DateTime.Today.Year;
+    private string SageInstanciaTexto => sageInstancia is null ? "No disponible" : string.IsNullOrWhiteSpace(sageInstancia.Instancia) ? sageInstancia.Servidor : $"{sageInstancia.Servidor}\\{sageInstancia.Instancia}";
 
     protected override async Task OnInitializedAsync()
     {
@@ -432,12 +589,130 @@
         {
             parametros = await Http.GetFromJsonAsync<List<Parametro>>("api/parametros") ?? [];
             estadosList = await Http.GetFromJsonAsync<List<EstadoSolicitud>>("api/estadosSolicitud") ?? [];
+            sageInstancia = await Http.GetFromJsonAsync<SageSqlInstanciaConfiguracion>("api/parametros/sage/instancia");
+            sageServidorEdicion = sageInstancia?.Servidor ?? string.Empty;
+            sageInstanciaEdicion = sageInstancia?.Instancia;
+            sageUsuarioEdicion = sageInstancia?.Usuario;
+            sageContrasenaEdicion = sageInstancia?.Contrasena;
+            // ASP.NET responde 204 sin cuerpo cuando aún no hay empresa activa;
+            // GetFromJsonAsync intenta deserializar ese cuerpo vacío y falla.
+            var respuestaSeleccion = await Http.GetAsync("api/parametros/sage/seleccion");
+            if (respuestaSeleccion.IsSuccessStatusCode && respuestaSeleccion.Content.Headers.ContentLength is > 0)
+            {
+                var seleccion = await respuestaSeleccion.Content.ReadFromJsonAsync<SageEmpresaConexion>();
+                if (seleccion is not null)
+                {
+                    baseEmpresaSeleccionada = seleccion.BdEmpresa;
+                    sageMensaje = $"Empresa activa: {seleccion.NombreEmpresa} ({seleccion.CodEmpresa}) · {seleccion.BdEmpresa}";
+                }
+            }
+            await ActualizarEmpresasAsync();
             errorMessage = null;
         }
         catch (Exception ex)
         {
             errorMessage = $"Error al cargar parámetros: {ex.Message}";
         }
+    }
+
+    private async Task ActualizarEmpresasAsync()
+    {
+        cargandoEmpresas = true; sageError = null; sageMensaje = null;
+        try
+        {
+            await SetupHeadersAsync();
+            var respuesta = await Http.GetAsync($"api/parametros/sage/empresas?ejercicio={ejercicioConsultaSage}");
+            if (!respuesta.IsSuccessStatusCode)
+                throw new InvalidOperationException(await respuesta.Content.ReadAsStringAsync());
+            var empresas = await respuesta.Content.ReadFromJsonAsync<List<SageEmpresaDisponible>>() ?? [];
+            sageEmpresas.Clear(); sageEmpresas.AddRange(empresas);
+            empresaSageSeleccionada = sageEmpresas.FirstOrDefault(empresa =>
+                string.Equals(empresa.BdEmpresa, baseEmpresaSeleccionada, StringComparison.OrdinalIgnoreCase));
+            sageMensaje = empresaSageSeleccionada is null
+                ? $"Se han encontrado {sageEmpresas.Count} empresas para el ejercicio {ejercicioConsultaSage}."
+                : $"Empresa activa: {empresaSageSeleccionada.NombreEmpresa} ({empresaSageSeleccionada.CodEmpresa}) · {empresaSageSeleccionada.BdEmpresa}";
+        }
+        catch (Exception ex) { sageError = $"No se han podido consultar las empresas de Sage: {ex.Message}"; }
+        finally { cargandoEmpresas = false; }
+    }
+
+    private async Task GuardarInstanciaSageAsync()
+    {
+        if (string.IsNullOrWhiteSpace(sageServidorEdicion))
+        {
+            sageError = "Indique el servidor SQL de Sage.";
+            return;
+        }
+
+        try
+        {
+            await SetupHeadersAsync();
+            var respuesta = await Http.PutAsJsonAsync("api/parametros/sage/instancia", new SageSqlInstanciaConfiguracion
+            {
+                Servidor = sageServidorEdicion,
+                Instancia = sageInstanciaEdicion,
+                Usuario = sageUsuarioEdicion,
+                Contrasena = sageContrasenaEdicion
+            });
+            if (!respuesta.IsSuccessStatusCode)
+            {
+                sageError = await respuesta.Content.ReadAsStringAsync();
+                return;
+            }
+
+            sageInstancia = await respuesta.Content.ReadFromJsonAsync<SageSqlInstanciaConfiguracion>();
+            sageServidorEdicion = sageInstancia?.Servidor ?? sageServidorEdicion;
+            sageInstanciaEdicion = sageInstancia?.Instancia;
+            sageUsuarioEdicion = sageInstancia?.Usuario;
+            sageContrasenaEdicion = sageInstancia?.Contrasena;
+            sageError = null;
+            sageMensaje = "Instancia de Sage guardada. Se han actualizado las empresas disponibles.";
+            await ActualizarEmpresasAsync();
+        }
+        catch (Exception ex)
+        {
+            sageError = $"No se ha podido guardar la instancia de Sage: {ex.Message}";
+        }
+    }
+
+    private void CambiarEmpresa(string? baseEmpresa)
+    {
+        baseEmpresaSeleccionada = baseEmpresa;
+        empresaSageSeleccionada = sageEmpresas.FirstOrDefault(empresa =>
+            string.Equals(empresa.BdEmpresa, baseEmpresa, StringComparison.OrdinalIgnoreCase));
+        sageMensaje = null;
+    }
+
+    private async Task GuardarEmpresaSageAsync()
+    {
+        if (empresaSageSeleccionada is null) return;
+        try
+        {
+            await SetupHeadersAsync();
+            var respuesta = await Http.PutAsJsonAsync("api/parametros/sage/seleccion", empresaSageSeleccionada);
+            if (!respuesta.IsSuccessStatusCode) { sageError = await respuesta.Content.ReadAsStringAsync(); return; }
+            sageError = null;
+            sageMensaje = "Empresa guardada. Reinicie la aplicación para aplicar el cambio globalmente.";
+            reinicioAplicacionVisible = true;
+        }
+        catch (Exception ex) { sageError = $"No se ha podido guardar la empresa: {ex.Message}"; }
+    }
+
+    private void ReiniciarAplicacion()
+    {
+        reinicioAplicacionVisible = false;
+        NavigationManager.NavigateTo("/", forceLoad: true);
+    }
+
+    private async Task VerificarSageAsync()
+    {
+        try
+        {
+            await SetupHeadersAsync();
+            var respuesta = await Http.PostAsync("api/parametros/sage/verificar", null);
+            sageMensaje = respuesta.IsSuccessStatusCode ? "Instancia y bases de datos accesibles." : await respuesta.Content.ReadAsStringAsync();
+        }
+        catch (Exception ex) { sageError = $"No se ha podido verificar Sage: {ex.Message}"; }
     }
 
     private async Task SeleccionarCarpetaAsync(Parametro parametro, string propiedad)
@@ -495,6 +770,20 @@
         {
             errorMessage = $"Error al guardar parámetros: {ex.Message}";
             e.Cancel = true;
+        }
+    }
+
+    private async Task AbrirEdicionParametroAsync(Parametro parametro)
+    {
+        errorMessage = null;
+        try
+        {
+            if (grid is null) throw new InvalidOperationException("El listado de parámetros todavía no está preparado.");
+            await grid.StartEditDataItemAsync(parametro);
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"No se ha podido abrir el formulario de parámetros: {ex.GetBaseException().Message}";
         }
     }
 

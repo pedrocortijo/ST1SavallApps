@@ -13,11 +13,14 @@
     .scheduler-card {
         width: 100% !important;
         max-width: 100% !important;
+        min-width: 0;
+        contain: inline-size;
         overflow: hidden !important;
     }
     .scheduler-card-body {
         width: 100% !important;
         max-width: 100% !important;
+        min-width: 0;
         overflow-x: auto !important;
         padding: 0 !important;
     }
@@ -27,14 +30,10 @@
         gap: 8px !important;
         padding: 8px 12px !important;
     }
-    /* Ensure scheduler table view fits device width and scrolls internally */
+    /* Keep the calendar inside its own horizontal scroll area. */
     .dxbl-sc {
         width: 100% !important;
         max-width: 100% !important;
-    }
-    .dxbl-sc-view {
-        width: 100% !important;
-        min-width: 600px !important;
     }
     /* Custom scrollbar styling for scheduler container */
     .scheduler-card-body::-webkit-scrollbar {
@@ -58,13 +57,13 @@
     }
 </style>
 
-<div class="container-fluid py-0">
-    <div class="d-flex justify-content-between align-items-center mb-3">
+<div class="container-fluid py-0" style="min-width: 0; max-width: 100%;">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
         <div>
             <h2 class="fw-bold text-primary mb-1">Planificación de servicios</h2>
             <p class="text-muted mb-0">Agenda diaria y semanal agrupada por conductor</p>
         </div>
-        <div class="d-flex gap-2">
+        <div class="d-flex flex-wrap gap-2">
             <NavLink href="/servicios/asignacion-secuencial" class="btn btn-warning text-dark btn-sm fw-bold">
                 <i class="oi oi-bolt me-1"></i> Programación
             </NavLink>
@@ -127,11 +126,12 @@
         </div>
 
         <div class="card shadow-sm border-0 mb-4 scheduler-card" style="border-radius: 12px;">
-            <div class="card-header d-flex justify-content-between align-items-center py-3">
+            <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2 py-3">
                 <h5 class="fw-bold mb-0">Calendario por conductor</h5>
                 <span class="text-muted small">Los servicios anulados no consumen disponibilidad</span>
             </div>
             <div class="card-body scheduler-card-body">
+                <div style="width: 100%; min-width: @(AnchoMinimoCalendario)px;">
                 <DxScheduler StartDate="@startDate"
                              StartDateChanged="OnStartDateChanged"
                              ActiveViewType="@activeViewType"
@@ -157,6 +157,7 @@
                         <DxSchedulerWorkWeekView ShowWorkTimeOnly="true" WorkTime="@intervaloJornadaCalendario" />
                     </Views>
                 </DxScheduler>
+                </div>
             </div>
         </div>
 
@@ -167,7 +168,7 @@
                     <h5 class="fw-bold mb-0">Pendientes de planificar</h5>
                 </div>
                 <div class="card-body p-0">
-                    <DxGrid Data="@GetSolicitudesSinPlanificarPeriodo()" KeyFieldName="IdSolicitud" PageSize="10" ShowSearchBox="true">
+                    <DxGrid Data="@GetSolicitudesSinPlanificarPeriodo()" KeyFieldName="IdSolicitud" CssClass="w-100" HorizontalScrollBarMode="ScrollBarMode.Auto" PageSize="10" ShowSearchBox="true">
                         <Columns>
                             <DxGridDataColumn Caption="Acción" Width="90px">
                                 <CellDisplayTemplate>
@@ -204,6 +205,15 @@
     private List<EstadoSolicitud> estados = [];
     private DxSchedulerDataStorage schedulerDataStorage = new();
     private DxSchedulerTimeSpanRange intervaloJornadaCalendario = new(TimeSpan.FromHours(8), TimeSpan.FromHours(17));
+    private int AnchoMinimoCalendario
+    {
+        get
+        {
+            var conductoresVisibles = visibleConductores?.Count() ?? conductores.Count;
+            var dias = activeViewType == SchedulerViewType.Day ? 1 : 5;
+            return 60 + Math.Max(1, conductoresVisibles) * dias * 90;
+        }
+    }
 
     protected override async Task OnInitializedAsync()
     {

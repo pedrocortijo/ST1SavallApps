@@ -18,7 +18,9 @@
                 <Items>
                     <DxMenuItem NavigateUrl="/modelos/contenedores" Text="Contenedores" CssClass="menu-item" IconCssClass="icon contenedores-icon"></DxMenuItem>
                     <DxMenuItem NavigateUrl="/modelos/contenedores-tipos" Text="Tipos de contenedores" CssClass="menu-item" IconCssClass="icon tipos-icon"></DxMenuItem>
+                    <DxMenuItem NavigateUrl="/modelos/articulos-tique" Text="Asociar Artículos-Tique" CssClass="menu-item" IconCssClass="icon doc-icon"></DxMenuItem>
                     <DxMenuItem NavigateUrl="/modelos/obrasmnto" Text="Obras / Precios" CssClass="menu-item" IconCssClass="icon obras-icon"></DxMenuItem>
+                    <DxMenuItem NavigateUrl="/modelos/control-ovp" Text="Control OVP" CssClass="menu-item" IconCssClass="icon obras-icon"></DxMenuItem>
                     <DxMenuItem NavigateUrl="/modelos/servicios-recurrentes" Text="Servicios recurrentes" CssClass="menu-item" IconCssClass="icon tareas-icon"></DxMenuItem>
                  @* <DxMenuItem NavigateUrl="/servicios/precios-especiales-obra" Text="Precios especiales por obra" CssClass="menu-item" IconCssClass="icon doc-icon"></DxMenuItem> *@
                     <DxMenuItem NavigateUrl="/modelos/clientes" Text="Clientes" CssClass="menu-item" IconCssClass="icon operarios-icon"></DxMenuItem>
@@ -58,6 +60,7 @@
 
                 <DxMenuItem Text="Documentos" CssClass="menu-item" IconCssClass="icon settings-icon">
                     <Items>
+                        <DxMenuItem NavigateUrl="/servicios/documentos-di" Text="Documentos DI" CssClass="menu-item" IconCssClass="icon doc-icon"></DxMenuItem>
                         <DxMenuItem NavigateUrl="/servicios/albaranes-venta" Text="Albaranes de venta" CssClass="menu-item" IconCssClass="icon doc-icon"></DxMenuItem>
                         <DxMenuItem NavigateUrl="/servicios/albaranes-correo" Text="Envío de albaranes" CssClass="menu-item" IconCssClass="icon mail-icon"></DxMenuItem>
                         <DxMenuItem NavigateUrl="/servicios/facturas-correo" Text="Envío de facturas" CssClass="menu-item" IconCssClass="icon mail-icon"></DxMenuItem>
@@ -68,6 +71,14 @@
                 <DxMenuItem Text="Informes" CssClass="menu-item" IconCssClass="icon settings-icon">
                 <Items>
                     <DxMenuItem NavigateUrl="/servicios/informes" Text="Informes" CssClass="menu-item" IconCssClass="icon chart-icon"></DxMenuItem>
+                </Items>
+            </DxMenuItem>
+
+            <DxMenuItem Text="Herramientas" CssClass="menu-item" IconCssClass="icon settings-icon">
+                <Items>
+                    <DxMenuItem NavigateUrl="/informes/conciliacion-albaranes" Text="Conciliar albaranes Sage" CssClass="menu-item" IconCssClass="icon chart-icon"></DxMenuItem>
+                    <DxMenuItem NavigateUrl="/herramientas/revision-formas-pago" Text="Revisión de formas de pago" CssClass="menu-item" IconCssClass="icon doc-icon"></DxMenuItem>
+                    <DxMenuItem NavigateUrl="/herramientas/cambiar-servicios-obras" Text="Cambiar obras en servicios" CssClass="menu-item" IconCssClass="icon doc-icon"></DxMenuItem>
                 </Items>
             </DxMenuItem>
 
@@ -88,7 +99,7 @@
                 <NavLink href="@ManageUrl" class="mobile-account-link">
                     <DxButton RenderStyle="@ButtonRenderStyle.Dark" Text="@context.User.Identity?.Name" RenderStyleMode="@ButtonRenderStyleMode.Text" IconCssClass="oi oi-person" />
                 </NavLink>
-                <DxButton RenderStyle="@ButtonRenderStyle.Dark" Text="Cerrar sesión" RenderStyleMode="@ButtonRenderStyleMode.Text" IconCssClass="oi oi-account-logout" Click="CerrarSesionAsync" />
+                <DxButton RenderStyle="@ButtonRenderStyle.Dark" Text="Cerrar sesión" RenderStyleMode="@ButtonRenderStyleMode.Text" IconCssClass="oi oi-account-logout" Click="SolicitarCierreSesionAsync" />
             </div>
         </Authorized>
         <NotAuthorized>
@@ -107,6 +118,14 @@
                     ValueFieldName="Id"
                     Value="@selectedTheme"
                     ValueChanged="@((string t) => OnThemeChanged(t))"
+                    CssClass="w-100" />
+        <label class="text-white-50 small mb-1 mt-3 d-block" style="font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px;" for="tamano-fuente">Fuente</label>
+        <DxComboBox Data="@tamanosFuente"
+                    TextFieldName="Name"
+                    ValueFieldName="Id"
+                    Value="@tamanoFuenteSeleccionado"
+                    ValueChanged="@((string valor) => CambiarTamanoFuenteAsync(valor))"
+                    InputId="tamano-fuente"
                     CssClass="w-100" />
     </div>
 </div>
@@ -133,6 +152,13 @@
         new() { Id = "fluent-dark", Name = "Fluent Dark" }
     };
     private string selectedTheme = "blazing-berry";
+    private readonly List<ThemeInfo> tamanosFuente =
+    [
+        new() { Id = "normal", Name = "Normal" },
+        new() { Id = "mediana", Name = "Mediana" },
+        new() { Id = "grande", Name = "Grande" }
+    ];
+    private string tamanoFuenteSeleccionado = "normal";
     private bool isConductor;
 
     protected override async Task OnInitializedAsync()
@@ -171,6 +197,9 @@
                 // Reaplicar el tema al iniciar para sincronizar la hoja de estilos
                 // y la clase del elemento HTML, especialmente en la versión web.
                 await JSRuntime.InvokeVoidAsync("setTheme", selectedTheme);
+                var tamanoGuardado = await JSRuntime.InvokeAsync<string>("getFontSizePreference");
+                if (tamanosFuente.Any(t => t.Id == tamanoGuardado)) tamanoFuenteSeleccionado = tamanoGuardado;
+                await JSRuntime.InvokeVoidAsync("setFontSizePreference", tamanoFuenteSeleccionado);
                 StateHasChanged();
             }
             catch
@@ -186,11 +215,15 @@
         await JSRuntime.InvokeVoidAsync("setTheme", theme);
     }
 
-    private async Task CerrarSesionAsync()
+    private async Task CambiarTamanoFuenteAsync(string valor)
     {
-        await AuthService.LogoutAsync();
-        NavigationManager.NavigateTo("/");
+        if (!tamanosFuente.Any(t => t.Id == valor)) return;
+        tamanoFuenteSeleccionado = valor;
+        await JSRuntime.InvokeVoidAsync("setFontSizePreference", valor);
     }
+
+    [Parameter] public EventCallback OnCerrarSesion { get; set; }
+    private Task SolicitarCierreSesionAsync() => OnCerrarSesion.InvokeAsync();
 
     public class ThemeInfo
     {

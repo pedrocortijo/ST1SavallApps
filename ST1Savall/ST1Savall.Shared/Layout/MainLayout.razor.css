@@ -165,6 +165,7 @@ html.theme-fluent-dark ::deep .menu-button .dxbl-image {
 
 .nav-buttons-container {
     display: flex;
+    position: relative;
     gap: 10px;
     padding: 2rem 1rem;
 }
@@ -182,6 +183,26 @@ html.theme-fluent-dark ::deep .menu-button .dxbl-image {
     align-items: center;
     gap: .5rem;
     margin-left: auto;
+}
+
+/* Mantiene el estado de la API centrado en toda la cabecera, independientemente
+   de la longitud del nombre de empresa o de las acciones de sesión. */
+.api-server-label {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    white-space: nowrap;
+}
+
+/* En pantallas táctiles compactas el nombre de empresa puede invadir el centro
+   de la cabecera. Anclar el estado al borde derecho conserva ambos textos
+   legibles, también en orientación horizontal. */
+@media (hover: none) and (max-width: 1366px) {
+    .api-server-label {
+        left: auto;
+        right: 1rem;
+        transform: none;
+    }
 }
 
 @media (max-width: 1024px) {

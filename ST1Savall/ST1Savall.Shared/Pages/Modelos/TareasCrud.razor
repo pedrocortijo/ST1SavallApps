@@ -25,8 +25,8 @@
         </div>
     }
 
-    <div class="card shadow-sm">
-        <div class="card-body p-0">
+    <div class="card shadow-sm" style="min-width: 0; max-width: 100%;">
+        <div class="card-body p-0" style="min-width: 0; overflow-x: auto;">
             @if (tareas == null)
             {
                 <div class="p-5 text-center">
@@ -39,6 +39,7 @@
             else
             {
                 <DxGrid @ref="grid"
+                        CssClass="w-100"
                         Data="@tareas"
                         KeyFieldName="IdTarea"
                         EditMode="GridEditMode.PopupEditForm"
@@ -55,7 +56,7 @@
                         ShowSearchBox="true"
                         SearchBoxNullText="Buscar tarea...">
                     <Columns>
-                        <DxGridCommandColumn Width="120px" NewButtonVisible="false" EditButtonVisible="false" DeleteButtonVisible="false">
+                        <DxGridCommandColumn Width="12%" MinWidth="120" NewButtonVisible="false" EditButtonVisible="false" DeleteButtonVisible="false">
                             <HeaderTemplate>
                                 <button class="btn btn-sm btn-primary d-flex align-items-center justify-content-center shadow-sm w-100" 
                                         @onclick="StartNewTareaAsync"
@@ -92,13 +93,16 @@
                                 }
                             </CellDisplayTemplate>
                         </DxGridCommandColumn>
-                        <DxGridDataColumn FieldName="IdTarea" Caption="Código" Width="70px" />
-                        <DxGridDataColumn FieldName="NombreTarea" Caption="Tarea (Descripción)" />
-                        <DxGridDataColumn FieldName="Entrega1" Caption="Entrega {1]" Width="105px" />
-                        <DxGridDataColumn FieldName="Entrega2" Caption="Entrega {2]" Width="105px" />
-                        <DxGridDataColumn FieldName="Recoger1" Caption="Retirada {1]" Width="105px" />
-                        <DxGridDataColumn FieldName="Recoger2" Caption="Retirada {2]" Width="105px" />
-                        <DxGridDataColumn FieldName="CreaAlbaran" Caption="Crea albarán" Width="110px" />
+                        <DxGridDataColumn FieldName="IdTarea" Caption="Código" Width="6%" MinWidth="65" />
+                        <DxGridDataColumn FieldName="NombreTarea" Caption="Tarea (Descripción)" Width="18%" MinWidth="160" />
+                        <DxGridDataColumn FieldName="Entrega1" Caption="Entrega [1]" Width="7.5%" MinWidth="80" />
+                        <DxGridDataColumn FieldName="Entrega2" Caption="Entrega [2]" Width="7.5%" MinWidth="80" />
+                        <DxGridDataColumn FieldName="Entrega3" Caption="Entrega [3]" Width="7.5%" MinWidth="80" />
+                        <DxGridDataColumn FieldName="Entrega4" Caption="Entrega [4]" Width="7.5%" MinWidth="80" />
+                        <DxGridDataColumn FieldName="Recoger1" Caption="Retirada [1]" Width="7.5%" MinWidth="80" />
+                        <DxGridDataColumn FieldName="Recoger2" Caption="Retirada [2]" Width="7.5%" MinWidth="80" />
+                        <DxGridDataColumn FieldName="CreaAlbaran" Caption="Crea albarán" Width="9%" MinWidth="85" />
+                        <DxGridDataColumn FieldName="NoSavall" Caption="No factura Savall" Width="10%" MinWidth="100" />
                     </Columns>
                     <EditFormTemplate Context="EditFormContext">
                         @{
@@ -127,6 +131,18 @@
                             </DxFormLayoutItem>
                             <DxFormLayoutItem ColSpanMd="3">
                                 <div class="d-flex align-items-center gap-2 pt-2">
+                                    <DxCheckBox @bind-Checked="@tarea.Entrega3" />
+                                    <span>Entrega [3]</span>
+                                </div>
+                            </DxFormLayoutItem>
+                            <DxFormLayoutItem ColSpanMd="3">
+                                <div class="d-flex align-items-center gap-2 pt-2">
+                                    <DxCheckBox @bind-Checked="@tarea.Entrega4" />
+                                    <span>Entrega [4]</span>
+                                </div>
+                            </DxFormLayoutItem>
+                            <DxFormLayoutItem ColSpanMd="3" BeginRow="true">
+                                <div class="d-flex align-items-center gap-2 pt-2">
                                     <DxCheckBox @bind-Checked="@tarea.Recoger1" />
                                     <span>Retirada [1]</span>
                                 </div>
@@ -141,6 +157,12 @@
                                 <div class="d-flex align-items-center gap-2 pt-2">
                                     <DxCheckBox @bind-Checked="@tarea.CreaAlbaran" />
                                     <span>Crear albarán al finalizar el servicio</span>
+                                </div>
+                            </DxFormLayoutItem>
+                            <DxFormLayoutItem ColSpanMd="12">
+                                <div class="d-flex align-items-center gap-2 pt-2">
+                                    <DxCheckBox @bind-Checked="@tarea.NoSavall" />
+                                    <span>No factura Savall</span>
                                 </div>
                             </DxFormLayoutItem>
                         </DxFormLayout>
@@ -249,6 +271,9 @@
         nuevaTarea.NombreTarea = $"{tareaToDuplicate.NombreTarea} (Copia)";
         nuevaTarea.Entrega1 = tareaToDuplicate.Entrega1;
         nuevaTarea.Entrega2 = tareaToDuplicate.Entrega2;
+        nuevaTarea.Entrega3 = tareaToDuplicate.Entrega3;
+        nuevaTarea.Entrega4 = tareaToDuplicate.Entrega4;
+        nuevaTarea.NoSavall = tareaToDuplicate.NoSavall;
         nuevaTarea.Recoger1 = tareaToDuplicate.Recoger1;
         nuevaTarea.Recoger2 = tareaToDuplicate.Recoger2;
         nuevaTarea.CreaAlbaran = tareaToDuplicate.CreaAlbaran;

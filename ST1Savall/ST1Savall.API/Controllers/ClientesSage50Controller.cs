@@ -78,6 +78,7 @@ public class ClientesSage50Controller : ControllerBase
             consulta = consulta.Where(c =>
                 EF.Functions.Like(EF.Functions.Collate(c.Codigo, "Modern_Spanish_CI_AI"), patron) ||
                 EF.Functions.Like(EF.Functions.Collate(c.Nombre, "Modern_Spanish_CI_AI"), patron) ||
+                EF.Functions.Like(EF.Functions.Collate(c.Nombre2, "Modern_Spanish_CI_AI"), patron) ||
                 EF.Functions.Like(EF.Functions.Collate(c.Cif, "Modern_Spanish_CI_AI"), patron) ||
                 EF.Functions.Like(EF.Functions.Collate(c.Direccion, "Modern_Spanish_CI_AI"), patron) ||
                 EF.Functions.Like(EF.Functions.Collate(c.Poblacion, "Modern_Spanish_CI_AI"), patron));
@@ -175,9 +176,13 @@ public class ClientesSage50Controller : ControllerBase
     [HttpPost]
     public async Task<ActionResult<ClienteSage50>> PostCliente(ClienteSage50 cliente)
     {
+        var errorValidacion = await ValidarDatosFiscalesAsync(cliente);
+        if (errorValidacion is not null) return errorValidacion;
+
         cliente.Codigo = (cliente.Codigo ?? "").Trim();
         cliente.Clienteerp = (cliente.Clienteerp ?? "").Trim();
         cliente.TipoIva = (cliente.TipoIva ?? "").Trim();
+        cliente.Pais = string.IsNullOrWhiteSpace(cliente.Pais) ? "034" : cliente.Pais.Trim();
         cliente.EnvCli = 1;
 
         if (!string.IsNullOrEmpty(cliente.Codigo))
@@ -238,6 +243,9 @@ public class ClientesSage50Controller : ControllerBase
 
         if (!clienteExiste) return NotFound(new { message = "El cliente especificado no existe." });
 
+        var errorValidacion = await ValidarDatosFiscalesAsync(cliente, targetCodigo, targetErp);
+        if (errorValidacion is not null) return errorValidacion;
+
         _context.Entry(cliente).State = EntityState.Modified;
         await SincronizarDireccionPrincipalAsync(cliente);
         try
@@ -254,6 +262,26 @@ public class ClientesSage50Controller : ControllerBase
             throw;
         }
         return NoContent();
+    }
+
+    private async Task<ActionResult?> ValidarDatosFiscalesAsync(ClienteSage50 cliente, string? codigoActual = null, string? erpActual = null)
+    {
+        cliente.Nombre = (cliente.Nombre ?? "").Trim();
+        cliente.Cif = (cliente.Cif ?? "").Trim();
+        if (string.IsNullOrWhiteSpace(cliente.Nombre))
+            return BadRequest(new { message = "El nombre fiscal es obligatorio." });
+
+        var cifNormalizado = cliente.Cif.Replace(" ", "").Replace("-", "").ToUpperInvariant();
+        if (string.IsNullOrEmpty(cifNormalizado))
+            return BadRequest(new { message = "El CIF / NIF es obligatorio." });
+
+        var duplicado = await _context.Clientes.AsNoTracking()
+            .Where(c => c.Codigo.StartsWith("430")
+                && (codigoActual == null || c.Codigo.Trim() != codigoActual || c.Clienteerp.Trim() != erpActual)
+                && c.Cif.Replace(" ", "").Replace("-", "").ToUpper() == cifNormalizado)
+            .Select(c => new { c.Codigo, c.Nombre })
+            .FirstOrDefaultAsync();
+        return duplicado is null ? null : Conflict(new { message = $"El CIF / NIF ya está registrado en el cliente '{duplicado.Codigo.Trim()}' ({duplicado.Nombre.Trim()})." });
     }
 
     private async Task ActualizarBloqueoObrasYSolicitudesAsync(string codigoCliente, bool bloqueado)

@@ -16,6 +16,7 @@ public class SolicitudTiquePesaje
     [MaxLength(150)] public string? NombreArchivo { get; set; }
     public string? TextoOcr { get; set; }
     [MaxLength(20)] public string? NumeroAlbaran { get; set; }
+    [MaxLength(20)] public string? NumeroProducto { get; set; }
     [MaxLength(20)] public string? Matricula { get; set; }
     public DateTime? Fecha { get; set; }
     public TimeSpan? Hora { get; set; }

@@ -90,6 +90,8 @@ public class ObrasComunSage50Controller : ControllerBase
     {
         if (string.IsNullOrWhiteSpace(obra.Cliente))
             return BadRequest(new { message = "Debe seleccionar un cliente antes de crear la obra." });
+        if (string.IsNullOrWhiteSpace(obra.Fpag))
+            return BadRequest(new { message = "La obra no tiene forma de pago. Seleccione una antes de guardarla." });
         if (ObraExists(obra.Codigo))
         {
             return Conflict(new { message = $"Ya existe una obra con el código '{obra.Codigo.Trim()}'." });
@@ -117,6 +119,8 @@ public class ObrasComunSage50Controller : ControllerBase
         if (codigo != obra.Codigo) return BadRequest();
         if (string.IsNullOrWhiteSpace(obra.Cliente))
             return BadRequest(new { message = "Debe seleccionar un cliente antes de guardar la obra." });
+        if (string.IsNullOrWhiteSpace(obra.Fpag))
+            return BadRequest(new { message = "La obra no tiene forma de pago. Seleccione una antes de guardarla." });
 
         var obraActual = await _context.Obras.AsNoTracking().FirstOrDefaultAsync(o => o.Codigo == codigo);
         if (obraActual == null) return NotFound();

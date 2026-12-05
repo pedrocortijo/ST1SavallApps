@@ -8,10 +8,12 @@ public sealed record DatosTiqueExtraidos(
     string? Matricula,
     DateTime? Fecha,
     TimeSpan? Hora,
-    int? PesoNetoKg);
+    int? PesoNetoKg,
+    string? NumeroProducto);
 
 public sealed class TiquePesajeParser
 {
+    private static readonly Regex ProductoRegex = new(@"\bproducto\s*[:#\-]?\s*(\d{1,20})\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private static readonly Regex NumeroAlbaranRegex = new(
         @"(?:albar[aá]n|ticket|tique|(?:n[uú]mero|n[º°o]|num\.?)\s*(?:de\s*)?pesada)(?:\s*(?:n[º°o]?|n[uú]mero))?\s*[:#\-]?\s*([A-Z0-9][A-Z0-9./\-]{1,19})",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
@@ -101,7 +103,8 @@ public sealed class TiquePesajeParser
         }
 
         return new DatosTiqueExtraidos(
-            string.IsNullOrWhiteSpace(numero) ? null : numero.Trim(), matricula, fecha, hora, peso);
+            string.IsNullOrWhiteSpace(numero) ? null : numero.Trim(), matricula, fecha, hora, peso,
+            ProductoRegex.Match(todo) is { Success: true } producto ? producto.Groups[1].Value : null);
     }
 
     public static string NormalizarMatricula(string? matricula) =>

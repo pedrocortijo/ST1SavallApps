@@ -157,7 +157,7 @@ public sealed class FacturasCorreoController(SageGestionDbContext sage, Applicat
             }
         }
         if (solicitud?.IdPlantaDescarga is int plantaId || solicitud?.IdPlantaOrigen is int plantaOrigen) planta = await app.Plantas.AsNoTracking().FirstOrDefaultAsync(x => x.IdPlanta == (solicitud!.IdPlantaDescarga ?? solicitud.IdPlantaOrigen), ct);
-        var entregados = string.Join(", ", solicitudes.SelectMany(s => new[] { s.CodigoEntrega, s.CodigoAmbosEntrega }).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x!.Trim()).Distinct());
+        var entregados = string.Join(", ", solicitudes.SelectMany(s => new[] { s.CodigoEntrega, s.CodigoAmbosEntrega, s.Codigo3Entrega, s.Codigo4Entrega }).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x!.Trim()).Distinct());
         var retirados = string.Join(", ", solicitudes.SelectMany(s => new[] { s.CodigoRecogida, s.CodigoAmbosRecogida }).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x!.Trim()).Distinct());
         return albaranPdf.Crear(p.Empresa, a, cliente, obra, lineas, iva, solicitud?.FirmaNombre, solicitud?.FirmaDni, firma, fotos, entregados, retirados, solicitud, camion, planta);
     }

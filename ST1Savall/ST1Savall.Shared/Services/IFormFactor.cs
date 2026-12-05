@@ -6,6 +6,7 @@ namespace ST1Savall.Shared.Services
     {
         public string GetFormFactor();
         public string GetPlatform();
+        public string? GetApplicationVersion();
         public Task OpenUrlAsync(string url);
         public Task OpenFileAsync(string path);
         public Task<DeviceLocation?> GetCurrentLocationAsync();

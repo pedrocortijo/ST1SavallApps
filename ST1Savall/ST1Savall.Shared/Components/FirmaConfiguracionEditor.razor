@@ -1,0 +1,86 @@
+@using Microsoft.AspNetCore.Components.Forms
+@using System.Net
+@using System.Net.Http.Headers
+@using System.Net.Http.Json
+@inject HttpClient Http
+@inject AuthenticationStateProvider AuthStateProvider
+@inject ST1Savall.Shared.Services.IAuthService AuthService
+
+<div class="d-flex flex-wrap gap-2 align-items-center w-100">
+    <input type="text" value="@(Value ?? string.Empty)" readonly class="form-control flex-grow-1" placeholder="Sin firma seleccionada" aria-label="Ruta de la firma" />
+    <label class="btn btn-outline-primary btn-sm mb-0" title="Seleccionar una imagen de firma"><i class="oi oi-folder"></i> Seleccionar<InputFile class="d-none" accept="image/png,image/jpeg,image/webp" OnChange="Seleccionar" disabled="@ocupado" /></label>
+    <button type="button" class="btn btn-outline-primary btn-sm" title="Ver firma" disabled="@(ocupado || string.IsNullOrWhiteSpace(Value))" @onclick="Ver"><i class="oi oi-eye"></i> Ver</button>
+    <button type="button" class="btn btn-outline-danger btn-sm" title="Quitar firma" disabled="@(ocupado || string.IsNullOrWhiteSpace(Value))" @onclick="Quitar"><i class="oi oi-trash"></i></button>
+</div>
+@if (!string.IsNullOrWhiteSpace(error)) { <div class="text-danger small mt-1" role="alert">@error</div> }
+<DxPopup @bind-Visible="visor" HeaderText="Firma" Width="min(650px, 95vw)" ShowFooter="true">
+    <BodyContentTemplate><div class="text-center bg-white p-2">@if (imagen is not null) { <img src="@imagen" alt="Firma" style="max-width:100%;max-height:65vh;object-fit:contain" /> }</div></BodyContentTemplate>
+    <FooterContentTemplate><button type="button" class="btn btn-secondary" @onclick="Cerrar">Cerrar</button></FooterContentTemplate>
+</DxPopup>
+@code {
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public EventCallback<string?> ValueChanged { get; set; }
+    private bool ocupado, visor;
+    private string? error, imagen;
+    private async Task<HttpRequestMessage> Peticion(HttpMethod method, string url)
+    {
+        var token = (await AuthStateProvider.GetAuthenticationStateAsync()).User.FindFirst("token")?.Value;
+        if (string.IsNullOrWhiteSpace(token)) throw new UnauthorizedAccessException("Inicie sesión para gestionar la firma.");
+        var request = new HttpRequestMessage(method, url);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return request;
+    }
+    private async Task<HttpResponseMessage> Enviar(HttpMethod method, string url, byte[]? archivo = null)
+    {
+        async Task<HttpResponseMessage> Intentar()
+        {
+            using var request = await Peticion(method, url);
+            if (archivo is not null)
+            {
+                var multipart = new MultipartFormDataContent();
+                multipart.Add(new ByteArrayContent(archivo), "archivo", "firma");
+                request.Content = multipart;
+            }
+            return await Http.SendAsync(request);
+        }
+        var response = await Intentar();
+        if (response.StatusCode != HttpStatusCode.Unauthorized) return response;
+        response.Dispose();
+        if (!await AuthService.RefreshAsync()) throw new UnauthorizedAccessException("La sesión ha caducado. Vuelva a iniciar sesión.");
+        return await Intentar();
+    }
+    private async Task Seleccionar(InputFileChangeEventArgs args)
+    {
+        ocupado = true; error = null;
+        try
+        {
+            using var fuente = args.File.OpenReadStream(5 * 1024 * 1024);
+            using var memoria = new MemoryStream();
+            await fuente.CopyToAsync(memoria);
+            using var respuesta = await Enviar(HttpMethod.Post, "api/firmas-configuracion", memoria.ToArray());
+            if (!respuesta.IsSuccessStatusCode) { var fallo = await respuesta.Content.ReadFromJsonAsync<Respuesta>(); error = fallo?.Message ?? "No se pudo guardar la imagen."; return; }
+            var resultado = await respuesta.Content.ReadFromJsonAsync<Respuesta>();
+            if (string.IsNullOrWhiteSpace(resultado?.Path)) throw new InvalidOperationException("La API no devolvió la ruta de la firma.");
+            await ValueChanged.InvokeAsync(resultado.Path);
+        }
+        catch (Exception ex) { error = $"No se pudo seleccionar la firma: {ex.Message}"; }
+        finally { ocupado = false; }
+    }
+    private async Task Ver()
+    {
+        if (string.IsNullOrWhiteSpace(Value)) return;
+        ocupado = true; error = null;
+        try
+        {
+            using var respuesta = await Enviar(HttpMethod.Get, $"api/firmas-configuracion?path={Uri.EscapeDataString(Value)}");
+            respuesta.EnsureSuccessStatusCode();
+            imagen = $"data:image/png;base64,{Convert.ToBase64String(await respuesta.Content.ReadAsByteArrayAsync())}";
+            visor = true;
+        }
+        catch (Exception ex) { error = $"No se pudo mostrar la firma: {ex.Message}"; }
+        finally { ocupado = false; }
+    }
+    private async Task Quitar() { error = null; await ValueChanged.InvokeAsync(null); }
+    private void Cerrar() { visor = false; imagen = null; }
+    private sealed record Respuesta(string? Path, string? Message);
+}

@@ -31,6 +31,10 @@ public class Contenedor
     [Required]
     public int IdPlanta { get; set; }
 
+    public int? IdObraAsignada { get; set; }
+
+    public int? IdSolicitudAsignada { get; set; }
+
     [ForeignKey("IdPlanta")]
     public Planta? Planta { get; set; }
 

@@ -23,12 +23,35 @@
     .cliente-plus-fino::before, .cliente-plus-fino::after { content: ""; position: absolute; left: 1px; top: 6px; width: 12px; height: 1px; background: currentColor; }
     .cliente-plus-fino::after { transform: rotate(90deg); }
     .solicitud-visor-cargando { color: #fff; text-align: center; }
+    .contenedor-ubicacion-icono { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; min-height: 44px; }
     @@media (max-width: 700px) { .solicitud-fotos { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 </style>
 
 <PageTitle>@(Id.HasValue ? "Editar - Solicitud de Servicio" : "Nueva - Solicitud de Servicio")</PageTitle>
 
 <UnsavedChangesGuard @ref="unsavedChangesGuard" HasUnsavedChanges="@HayCambiosPendientes" />
+
+<DxPopup @bind-Visible="avisoSaldoVisible" HeaderText="Aviso de saldo de entregas" ShowCloseButton="false" CloseOnOutsideClick="false" Width="500px">
+    <BodyContentTemplate>
+        <p>@avisoSaldoMensaje</p>
+        <p>¿Desea continuar con esta obra?</p>
+        <div class="d-flex justify-content-end gap-2">
+            <DxButton Text="Cancelar" RenderStyle="ButtonRenderStyle.Secondary" Click="@(() => ResponderAvisoSaldo(false))" />
+            <DxButton Text="Continuar" RenderStyle="ButtonRenderStyle.Primary" Click="@(() => ResponderAvisoSaldo(true))" />
+        </div>
+    </BodyContentTemplate>
+</DxPopup>
+
+<DxPopup Visible="@avisoHorarioVisible" HeaderText="Aviso de horario" ShowCloseButton="false" CloseOnOutsideClick="false" Width="500px">
+    <BodyContentTemplate>
+        <p style="white-space: pre-line">@avisoHorarioMensaje</p>
+        <p>¿Desea continuar y guardar la solicitud?</p>
+        <div class="d-flex justify-content-end gap-2">
+            <DxButton Text="Cancelar" RenderStyle="ButtonRenderStyle.Secondary" Click="@(() => ResponderAvisoHorario(false))" />
+            <DxButton Text="Continuar" RenderStyle="ButtonRenderStyle.Primary" Click="@(() => ResponderAvisoHorario(true))" />
+        </div>
+    </BodyContentTemplate>
+</DxPopup>
 
 <DxPopup @bind-Visible="passwordFinalizadaVisible"
          HeaderText="Solicitud finalizada"
@@ -102,6 +125,8 @@
                 {
                     <li>Entrega [2]: <strong>@solicitud?.CodigoAmbosEntrega</strong></li>
                 }
+                @if (entrega3Afectada) { <li>Entrega [3]: <strong>@solicitud?.Codigo3Entrega</strong></li> }
+                @if (entrega4Afectada) { <li>Entrega [4]: <strong>@solicitud?.Codigo4Entrega</strong></li> }
                 @if (recogida1Afectada)
                 {
                     <li>Recogida [1]: <strong>@solicitud?.CodigoRecogida</strong></li>
@@ -225,14 +250,14 @@
         <DxComboBox Data="@licenciasOvpVigentes"
                     TData="ObrasOVP"
                     TValue="int?"
-                    TextFieldName="NumLicenciaOVP"
+                    TextFieldName="DescripcionLicencia"
                     ValueFieldName="IdObrasOVP"
                     @bind-Value="idLicenciaOvpSeleccionada"
                     ClearButtonVisible="false"
                     NullText="Seleccione una licencia..."
                     CssClass="w-100">
             <ItemTemplate Context="licencia">
-                <span><strong>@licencia.NumLicenciaOVP</strong> · @licencia.FechaInicioOVP?.ToString("d") - @licencia.FechaFinOVP?.ToString("d")</span>
+                <span>@licencia.DescripcionLicencia</span>
             </ItemTemplate>
         </DxComboBox>
     </BodyContentTemplate>
@@ -380,6 +405,7 @@
                 }
                 <div class="row g-3">
                     <div class="col-md-6"><label class="form-label">Nº albarán planta *</label><DxTextBox @bind-Text="tiqueAnalisis.NumeroAlbaran" MaxLength="20" /></div>
+                    <div class="col-md-6"><label class="form-label">Nº producto del tique</label><DxTextBox @bind-Text="tiqueAnalisis.NumeroProducto" MaxLength="20" /><small class="text-muted">Se buscará la asociación al confirmar.</small></div>
                     <div class="col-md-6"><label class="form-label">Matrícula</label><DxTextBox @bind-Text="tiqueAnalisis.Matricula" MaxLength="20" /></div>
                     <div class="col-md-4"><label class="form-label">Fecha *</label><DxDateEdit @bind-Date="tiqueAnalisis.Fecha" /></div>
                     <div class="col-md-4"><label class="form-label">Hora *</label><DxTimeEdit @bind-Time="tiqueAnalisis.Hora" DisplayFormat="HH:mm" Format="HH:mm" TimeSectionVisible="false" /></div>
@@ -427,7 +453,7 @@
         <div class="d-flex justify-content-between align-items-center w-100">
             @if (!string.IsNullOrWhiteSpace(urlDescargaDeCaOficina))
             {
-                <a href="@urlDescargaDeCaOficina" target="_blank" class="btn btn-outline-primary btn-sm">
+                <a href="@urlDescargaDeCaOficina" target="_blank" rel="noopener" class="btn btn-outline-primary btn-sm">
                     <i class="oi oi-document me-1"></i>Ver PDF DeCA
                 </a>
             }
@@ -436,6 +462,8 @@
         </div>
     </FooterContentTemplate>
 </DxPopup>
+
+<SelectorDireccionSimilar @ref="selectorDireccion" />
 
 <div class="container-fluid py-0">
     <div class="d-flex justify-content-between align-items-center mb-4">
@@ -505,9 +533,11 @@
                                                 Visible="true" />
                             </Buttons>
 
-                            <ItemTemplate Context="obra">
-                                <span><strong>@obra.Codigo</strong> - @obra.Descripcion</span>
-                            </ItemTemplate>
+                            <Columns>
+                                <DxListEditorColumn FieldName="Codigo" Caption="Código" SearchEnabled="true" />
+                                <DxListEditorColumn FieldName="Descripcion" Caption="Obra" SearchEnabled="true" />
+                                <DxListEditorColumn FieldName="NombreCliente" Caption="Cliente" SearchEnabled="true" />
+                            </Columns>
 
                         </DxComboBox>
                     </DxFormLayoutItem>
@@ -577,6 +607,10 @@
                                 </div>
                                 }
                             </div>
+                            @if (!string.IsNullOrWhiteSpace(avisoSaldoMensaje))
+                            {
+                                <div class="alert alert-warning mt-2 mb-0" role="status">@avisoSaldoMensaje</div>
+                            }
                         </Template>
                     </DxFormLayoutItem>
 
@@ -601,7 +635,18 @@
                                     ValueFieldName="IdOperario"
                                     Value="@solicitud?.IdConductor"
                                     ValueChanged="@((int? value) => OnConductorChanged(value))"
-                                    ClearButtonVisible="true" />
+                                    ClearButtonVisible="true">
+                            <ItemTemplate Context="conductor">
+                                <span>@conductor.Nombre — @(plantas?.FirstOrDefault(p => p.IdPlanta == conductor.IdPlanta)?.Nombre ?? "Sin planta")</span>
+                            </ItemTemplate>
+                        </DxComboBox>
+                        @if (EsSolicitudNueva && !string.IsNullOrWhiteSpace(mensajeConductorPropuesto))
+                        {
+                            <div class="small mt-1 text-muted" role="status">@mensajeConductorPropuesto
+                                @if (conductorPropuestoId.HasValue && conductorPropuestoId != solicitud?.IdConductor)
+                                { <button type="button" class="btn btn-link btn-sm p-0 ms-1" @onclick="AceptarConductorPropuesto">Seleccionar</button> }
+                            </div>
+                        }
                     </DxFormLayoutItem>
 
                     <DxFormLayoutItem Caption="Matrícula del camión" ColSpanMd="2" ColSpanSm="4" ColSpanXs="12">
@@ -625,7 +670,7 @@
                         @if (estadosList != null && estadosList.Any())
                         {
                             <div class="d-flex flex-wrap gap-2 align-items-center justify-content-center mt-1">
-                                @foreach (var est in estadosList.OrderBy(e => e.IdEstado))
+                                @foreach (var est in estadosList.OrderBy(ObtenerOrdenSelectorEstado))
                                 {
                                     var id = est.IdEstado;
                                     var isChecked = solicitud?.Estado == id;
@@ -645,7 +690,7 @@
                                                @onclick:stopPropagation="true"
                                                style="cursor: pointer;" />
                                         <label class="form-check-label mb-0 ms-1" for="@($"estadoRadio_{id}")" style="cursor: pointer; font-size: 0.9rem;">
-                                            @est.Descripcion
+                                            @ObtenerEtiquetaSelectorEstado(est)
                                         </label>
                                     </div>
                                 }
@@ -681,7 +726,7 @@
 
                     <DxFormLayoutItem Caption="Fecha prevista" ColSpanMd="3" BeginRow="true">
                         <DxDateEdit Date="@solicitud.FechaTarea"
-                                    DateChanged="@((DateTime? val) => OnFechaPlanificacionChanged(val))"
+                                    DateChanged="@((DateTime? val) => CambiarFechaYProponerConductorAsync(val))"
                                     DateExpression="@(() => solicitud.FechaTarea)"
                                     Format="dd/MM/yyyy"
                                     DisplayFormat="dd/MM/yyyy" />
@@ -778,16 +823,20 @@
                     }
 
                     <DxFormLayoutItem Caption="Observaciones" ColSpanMd="6" BeginRow="true">
-                        <DxMemo @bind-Text="@solicitud.Observaciones" Rows="4" />
+                        <DxMemo Text="@AvisoObservaciones.Mostrar(solicitud.Observaciones)" TextChanged="@((string valor) => solicitud.Observaciones = AvisoObservaciones.ConservarMarcadores(solicitud.Observaciones, valor))" Rows="4" />
                     </DxFormLayoutItem>
 
                     <DxFormLayoutItem Caption="Comentarios para oficina" ColSpanMd="6" BeginRow="false">
                         <DxMemo @bind-Text="@solicitud.ComentariosOficina" Rows="4" />
                     </DxFormLayoutItem>
 
-                    <DxFormLayoutItem Caption="Observaciones del conductor para la oficna" ColSpanMd="12" >
+                    <DxFormLayoutItem Caption="Observaciones del conductor para la oficina" ColSpanMd="12" >
                         <DxMemo @bind-Text:get="@solicitud.ObservacionesConductor"
                                 @bind-Text:set="@OnObservacionesConductorChanged" Rows="2" />
+                    </DxFormLayoutItem>
+
+                    <DxFormLayoutItem ColSpanMd="12">
+                        <DxCheckBox T="bool" Checked="@solicitud.ObservacionesConductorLeidas" CheckedChanged="@((bool leidas) => CambiarLecturaObservacionesAsync(leidas))" Enabled="@(!guardandoLecturaObservaciones)">Observaciones del conductor leídas</DxCheckBox>
                     </DxFormLayoutItem>
 
 
@@ -814,6 +863,7 @@
                                                     SearchMode="ListSearchMode.AutoSearch"
                                                     SearchFilterCondition="ListSearchFilterCondition.Contains"
                                                     AllowUserInput="true">
+                                            <Buttons><DxEditorButton IconCssClass="oi oi-map-marker contenedor-ubicacion-icono" Tooltip="Ubicación actual de entrega 1" Click="@(() => ObtenerUbicacionEntregaAsync(1))" /><DxEditorButton IconCssClass="oi oi-eye contenedor-ubicacion-icono" Tooltip="Ver entrega 1 en Maps" Click="@(() => VerUbicacionContenedorAsync(1, false))" /></Buttons>
                                             <Columns>
                                                 <DxListEditorColumn FieldName="NumSerie" Caption="Nº Serie" />
                                                 <DxListEditorColumn FieldName="Tipo.Descripcion" Caption="Tipo" />
@@ -836,6 +886,7 @@
                                                     SearchMode="ListSearchMode.AutoSearch"
                                                     SearchFilterCondition="ListSearchFilterCondition.Contains"
                                                     AllowUserInput="true">
+                                            <Buttons><DxEditorButton IconCssClass="oi oi-map-marker contenedor-ubicacion-icono" Tooltip="Ubicación actual de entrega 2" Click="@(() => ObtenerUbicacionEntregaAsync(2))" /><DxEditorButton IconCssClass="oi oi-eye contenedor-ubicacion-icono" Tooltip="Ver entrega 2 en Maps" Click="@(() => VerUbicacionContenedorAsync(2, false))" /></Buttons>
                                             <Columns>
                                                 <DxListEditorColumn FieldName="NumSerie" Caption="Nº Serie" />
                                                 <DxListEditorColumn FieldName="Tipo.Descripcion" Caption="Tipo" />
@@ -843,8 +894,21 @@
                                             </Columns>
                                         </DxComboBox>
                                     </div>
+                                    @foreach (var numero in new[] { 3, 4 })
+                                    {
+                                        var valorEntrega = numero == 3 ? solicitud.Codigo3Entrega : solicitud.Codigo4Entrega;
+                                        var permiteEntrega = numero == 3 ? TareaSeleccionada?.Entrega3 == true : TareaSeleccionada?.Entrega4 == true;
+                                        <div class="col-md-6 mb-2">
+                                            <div class="d-flex justify-content-between align-items-center mb-1"><label class="form-label fw-bold text-muted small mb-0">Entrega [@numero]</label><span><button type="button" class="btn btn-link btn-sm p-0 me-2" disabled="@(!permiteEntrega)" @onclick='() => AbrirNuevoContenedor($"Codigo{numero}Entrega", $"Entrega [{numero}]")'>Nuevo</button><button type="button" class="btn btn-link btn-sm p-0" disabled="@string.IsNullOrWhiteSpace(valorEntrega)" @onclick="() => CambiarEntregaAdicional(numero, null)">Borrar</button></span></div>
+                                            <DxComboBox Data="@contenedoresEntrega" Enabled="@permiteEntrega" TData="Contenedor" TValue="string" TextFieldName="NumSerie" ValueFieldName="NumSerie" Value="@valorEntrega" ValueChanged="@((string? valor) => CambiarEntregaAdicional(numero, valor))" NullText="Seleccionar..." SearchMode="ListSearchMode.AutoSearch" SearchFilterCondition="ListSearchFilterCondition.Contains" AllowUserInput="true"><Buttons><DxEditorButton IconCssClass="oi oi-map-marker contenedor-ubicacion-icono" Tooltip="@($"Ubicación actual de entrega {numero}")" Click="@(() => ObtenerUbicacionEntregaAsync(numero))" /><DxEditorButton IconCssClass="oi oi-eye contenedor-ubicacion-icono" Tooltip="@($"Ver entrega {numero} en Maps")" Click="@(() => VerUbicacionContenedorAsync(numero, false))" /></Buttons><Columns><DxListEditorColumn FieldName="NumSerie" Caption="Nº Serie" /><DxListEditorColumn FieldName="Tipo.Descripcion" Caption="Tipo" /><DxListEditorColumn FieldName="EstadoFisico" Caption="Estado" /></Columns></DxComboBox>
+                                        </div>
+                                    }
                                     </div>
                                     <div class="row g-2">
+                                    @if (MostrarDisponiblesParaRetirada)
+                                    {
+                                        <div class="col-12"><div class="alert alert-warning py-2">Esta obra no contiene contenedores registrados para retirar. Se muestran los disponibles para asignarlos a esta obra.</div></div>
+                                    }
                                     <div class="col-md-6 mb-2">
                                         <div class="d-flex justify-content-between align-items-center mb-1"><label class="form-label fw-bold text-muted small mb-0">Retirada [1] </label><span><button type="button" class="btn btn-link btn-sm p-0 me-2" @onclick='() => AbrirNuevoContenedor("CodigoRecogida", "Retirada [1]")'>Nuevo</button><button type="button" class="btn btn-link btn-sm p-0" disabled="@string.IsNullOrWhiteSpace(solicitud.CodigoRecogida)" @onclick="LimpiarRecogida1">Borrar</button></span></div>
                                         <DxComboBox @key="selectorContenedorVersion" Data="@contenedoresRecogida" Enabled="@IsRecogidaEnabled"
@@ -856,6 +920,7 @@
                                                     NullValue="@((string?)null)"
                                                     SearchMode="ListSearchMode.AutoSearch"
                                                     SearchFilterCondition="ListSearchFilterCondition.Contains" AllowUserInput="true">
+                                            <Buttons><DxEditorButton IconCssClass="oi oi-eye contenedor-ubicacion-icono" Tooltip="Ver recogida 1 en Maps" Click="@(() => VerUbicacionContenedorAsync(1, true))" /></Buttons>
                                             <Columns>
                                                 <DxListEditorColumn FieldName="NumSerie" Caption="Nº Serie" />
                                                 <DxListEditorColumn FieldName="Tipo.Descripcion" Caption="Tipo" />
@@ -874,6 +939,7 @@
                                                     NullValue="@((string?)null)"
                                                     SearchMode="ListSearchMode.AutoSearch"
                                                     SearchFilterCondition="ListSearchFilterCondition.Contains" AllowUserInput="true">
+                                            <Buttons><DxEditorButton IconCssClass="oi oi-eye contenedor-ubicacion-icono" Tooltip="Ver recogida 2 en Maps" Click="@(() => VerUbicacionContenedorAsync(2, true))" /></Buttons>
                                             <Columns>
                                                 <DxListEditorColumn FieldName="NumSerie" Caption="Nº Serie" />
                                                 <DxListEditorColumn FieldName="Tipo.Descripcion" Caption="Tipo" />
@@ -886,10 +952,10 @@
                                         <div class="col-12">
                                             <label class="form-label fw-bold text-muted small mb-2">Tipo de residuo@(RequiereTipoResiduo ? " *" : string.Empty)</label>
                                             <div class="d-flex gap-2">
-                                                <DxComboBox Data="@(tiposContenedor?.OrderBy(articulo => articulo.Nombre) ?? Enumerable.Empty<ArticuloSage50>())"
+                                                <DxComboBox Data="@(tiposResiduo?.Where(articulo => articulo.Familia?.Trim() is "00002" or "00004").OrderBy(articulo => articulo.Abrev?.Trim(), StringComparer.CurrentCultureIgnoreCase).ThenBy(articulo => articulo.Codigo) ?? Enumerable.Empty<ArticuloSage50>())"
                                                             TData="ArticuloSage50"
                                                             TValue="string"
-                                                            TextFieldName="Descripcion"
+                                                            TextFieldName="DescripcionResiduo"
                                                             ValueFieldName="Codigo"
                                                             @bind-Value="solicitud.TipoResiduo"
                                                             NullText="Seleccione el tipo de residuo..."
@@ -898,7 +964,7 @@
                                                             CssClass="flex-grow-1" />
                                                 <button type="button" class="btn btn-outline-danger btn-sm py-0 px-1"
                                                         title="Borrar tipo de residuo"
-                                                        aria-label="Borrar tipo de residuo" @onclick="() => solicitud.TipoResiduo = string.Empty">
+                                                        aria-label="Borrar tipo de residuo" @onclick="() => solicitud.TipoResiduo = null">
                                                     <i class="oi oi-trash"></i>
                                                 </button>
                                             </div>
@@ -925,7 +991,7 @@
                                         <div class="d-flex align-items-center gap-2">
                                             @if (!string.IsNullOrWhiteSpace(solicitud.GuidDeCa))
                                             {
-                                                <a href="@($"api/deca/publico/descarga/{solicitud.GuidDeCa}")" target="_blank" class="btn btn-outline-primary btn-sm">
+                                                <a href="@UrlPdfDeCa" target="_blank" rel="noopener" class="btn btn-outline-primary btn-sm">
                                                     <i class="oi oi-document me-1"></i>Ver PDF DeCA
                                                 </a>
                                                 <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="AbrirModalDeCaOficinaAsync">
@@ -970,14 +1036,14 @@
 
                                     <h6 class="fw-bold text-primary mt-3 mb-3 pb-2 border-bottom">Albaranes</h6>
                                     <div class="row g-2">
-                                        <div class="col-md-2"><label class="form-label fw-bold text-muted small mb-2">Alb. Pla.</label><DxTextBox @bind-Text="@solicitud.AlbaranPlanta" MaxLength="20" /></div>
-                                        <div class="col-md-4"><label class="form-label fw-bold text-muted small mb-2">Fecha pesaje</label><DxDateEdit @bind-Date="@solicitud.FechaPesaje" /></div>
-                                        <div class="col-md-3"><label class="form-label fw-bold text-muted small mb-2">Kg pesaje</label><DxSpinEdit @bind-Value="solicitud.KgAlbaran" @bind-Value:after="OnKgAlbaranChanged" MinValue="0" Increment="1" CssClass="w-100" /></div>
-                                        <div class="col-md-3"><label class="form-label fw-bold text-muted small mb-2">Hora pesaje</label>
+                                        <div class="col-md-2 @(PesajeHabilitado ? "" : "pesaje-inactivo")"><label class="form-label fw-bold text-muted small mb-2">Alb. Pla.</label><DxTextBox @bind-Text="@solicitud.AlbaranPlanta" MaxLength="20" Enabled="@(PesajeHabilitado)" /></div>
+                                        <div class="col-md-4 @(PesajeHabilitado ? "" : "pesaje-inactivo")"><label class="form-label fw-bold text-muted small mb-2">Fecha pesaje</label><DxDateEdit @bind-Date="@solicitud.FechaPesaje" Enabled="@(PesajeHabilitado)" /></div>
+                                        <div class="col-md-3 @(PesajeHabilitado ? "" : "pesaje-inactivo")"><label class="form-label fw-bold text-muted small mb-2">Kg pesaje</label><DxSpinEdit @bind-Value="solicitud.KgAlbaran" @bind-Value:after="OnKgAlbaranChanged" MinValue="0" Increment="1" CssClass="w-100" Enabled="@(PesajeHabilitado)" /></div>
+                                        <div class="col-md-3 @(PesajeHabilitado ? "" : "pesaje-inactivo")"><label class="form-label fw-bold text-muted small mb-2">Hora pesaje</label>
                                             <DxTimeEdit @bind-Time="@solicitud.HoraPesaje" 
                                             DisplayFormat="HH:mm" 
                                             Format="HH:mm" 
-                                            TimeSectionVisible="false"                                            
+                                            TimeSectionVisible="false" Enabled="@(PesajeHabilitado)"
                                             CssClass="text-center" 
                                             ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Never" />
                                         </div>
@@ -988,14 +1054,14 @@
                                         <div class="d-flex flex-wrap gap-2 mt-2">
                                             @if (esAplicacionNativa)
                                             {
-                                                <DxButton Text="Fotografiar tique" IconCssClass="oi oi-camera-slr" RenderStyle="ButtonRenderStyle.Primary" Click="CapturarTiquePesajeAsync" Enabled="@(!procesandoTique)" />
-                                                <DxButton Text="Elegir foto" IconCssClass="oi oi-folder" RenderStyle="ButtonRenderStyle.Secondary" Click="SeleccionarTiqueNativoAsync" Enabled="@(!procesandoTique)" />
+                                                <DxButton Text="Fotografiar tique" IconCssClass="oi oi-camera-slr" RenderStyle="ButtonRenderStyle.Primary" Click="CapturarTiquePesajeAsync" Enabled="@(!procesandoTique && PesajeHabilitado)" />
+                                                <DxButton Text="Elegir foto" IconCssClass="oi oi-folder" RenderStyle="ButtonRenderStyle.Secondary" Click="SeleccionarTiqueNativoAsync" Enabled="@(!procesandoTique && PesajeHabilitado)" />
                                             }
                                             else
                                             {
-                                                <label class="btn btn-outline-primary btn-sm mb-0 @(procesandoTique ? "disabled" : string.Empty)">
+                                                <label class="btn btn-outline-primary btn-sm mb-0 @(procesandoTique || !PesajeHabilitado ? "disabled" : string.Empty)">
                                                     <i class="oi oi-folder me-1"></i>Seleccionar tique
-                                                    <InputFile class="d-none" OnChange="SeleccionarTiquePesajeAsync" accept="image/*" disabled="@procesandoTique" />
+                                                    <InputFile class="d-none" OnChange="SeleccionarTiquePesajeAsync" accept="image/*" disabled="@(procesandoTique || !PesajeHabilitado)" />
                                                 </label>
                                             }
                                             @if (procesandoTique)
@@ -1095,27 +1161,38 @@
                     <DxFormLayoutItem ColSpanMd="12" BeginRow="true">
                         <Template>
                             <div class="row g-4 mt-2">
-                                <div class="col-md-7 border-end pe-md-4">
+                                <div class="col-md-6 border-end pe-md-4">
                                     <h6 class="fw-bold text-primary mb-3 pb-2 border-bottom">Ocupación de Vía Pública (OVP)</h6>
                                     <div class="row g-2">
-                                        <div class="col-md-5 d-flex align-items-end mb-2"><DxCheckBox @bind-Checked:get="@solicitud.RequiereOVP" @bind-Checked:set="@OnRequiereOVPChanged" LabelPosition="LabelPosition.Right">Requiere Licencia OVP</DxCheckBox></div>
-                                        <div class="col-md-7 mb-2"><label class="form-label fw-bold text-muted small mb-1">Nº Licencia</label><DxTextBox @bind-Text="@solicitud.NumLicenciaOVP" Enabled="@solicitud.RequiereOVP" /></div>
-                                        <div class="col-12 mb-2"><div class="row justify-content-end g-2"><div class="col-md-4"><label class="form-label fw-bold text-muted small mb-1">Fecha Inicio OVP</label><DxDateEdit @bind-Date="@solicitud.FechaInicioOVP" Enabled="@solicitud.RequiereOVP" /></div><div class="col-md-4"><label class="form-label fw-bold text-muted small mb-1">Fecha Finalización OVP</label><DxDateEdit @bind-Date="@solicitud.FechaFinOVP" Enabled="@solicitud.RequiereOVP" /></div></div></div>
+                                        <div class="col-12 mb-1"><DxCheckBox @bind-Checked:get="@solicitud.RequiereOVP" @bind-Checked:set="@OnRequiereOVPChanged" LabelPosition="LabelPosition.Right">Requiere Licencia OVP</DxCheckBox></div>
+                                        <div class="col-12 mb-1"><label class="form-label fw-bold text-muted small mb-1">Nº Licencia</label><DxTextBox @bind-Text="@solicitud.NumLicenciaOVP" Enabled="@solicitud.RequiereOVP" CssClass="w-100" /></div>
+                                        <div class="col-12 mb-1"><label class="form-label fw-bold text-muted small mb-1">Fecha Inicio OVP</label><DxDateEdit @bind-Date="@solicitud.FechaInicioOVP" Enabled="@solicitud.RequiereOVP" CssClass="w-100" /></div>
+                                        <div class="col-12 mb-1"><label class="form-label fw-bold text-muted small mb-1">Fecha Finalización OVP</label><DxDateEdit @bind-Date="@solicitud.FechaFinOVP" Enabled="@solicitud.RequiereOVP" CssClass="w-100" /></div>
                                     </div>
                                 </div>
-                                <div class="col-md-5 ps-md-4">
+                                <div class="col-md-6 ps-md-4">
                                     <h6 class="fw-bold text-primary mb-3 pb-2 border-bottom">Firma de solicitud</h6>
-                                    <FirmaSolicitudEditor Nombre="@solicitud.FirmaNombre" Dni="@solicitud.FirmaDni" Imagen="@firmaImagenBase64" PuedeFirmar="@PuedeFirmar" Aceptada="AceptarFirma" />
+                                    <FirmaSolicitudEditor IdObra="@solicitud.IdCliente" Nombre="@solicitud.FirmaNombre" Dni="@solicitud.FirmaDni" Imagen="@firmaImagenBase64" PuedeFirmar="@PuedeFirmar" Aceptada="AceptarFirma" />
+                                    <div class="mt-2">
+                                        <label class="form-label fw-bold small mb-1">Email encargado de obra</label>
+                                        <DxTextBox @bind-Text="emailEncargadoObra" BindValueMode="BindValueMode.OnInput" MaxLength="150" Enabled="@emailEncargadoDisponible" CssClass="w-100" />
+                                    </div>
                                 </div>
                             </div>
                         </Template>
                     </DxFormLayoutItem>
 
+                    <DxFormLayoutItem ColSpanMd="12" BeginRow="true" CssClass="py-2">
+                        <Template>
+                            <hr class="my-3" style="border-color: var(--bs-border-color); opacity: 1;" />
+                        </Template>
+                    </DxFormLayoutItem>
+
                     <DxFormLayoutItem ColSpanMd="12" BeginRow="true">
                         <Template>
-                            <section class="border-top pt-3 mt-3">
+                            <section>
                                 <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
-                                    <h6 class="fw-bold text-primary mb-0">Foto de la entrega o recogida <span class="text-danger" aria-label="Obligatoria">*</span></h6>
+                                    <h6 class="fw-bold text-primary mb-0">Foto de la entrega o recogida @if (TareaSeleccionada?.NoSavall == true) { <span class="text-muted small">(opcional)</span> } else { <span class="text-danger" aria-label="Obligatoria">*</span> }</h6>
                                     @if (solicitud.IdSolicitud > 0)
                                     {
                                         <div class="d-flex gap-2">
@@ -1129,13 +1206,13 @@
                                 </div>
                                 @if (solicitud.IdSolicitud <= 0)
                                 {
-                                    <p class="small text-muted mb-0">Obligatoria para completar el servicio. Guarde la solicitud para poder añadirla.</p>
+                                    <p class="small text-muted mb-0">@(TareaSeleccionada?.NoSavall == true ? "Opcional. Guarde la solicitud para poder añadirla." : "Obligatoria para completar el servicio. Guarde la solicitud para poder añadirla.")</p>
                                 }
                                 else if (fotos.Count == 0)
                                 {
-                                    <p class="small text-muted mb-2">Obligatoria para completar el servicio. Use Cámara en la tableta o seleccione una imagen desde el dispositivo.</p><div class="small text-danger border border-danger rounded p-3">Debe añadir una foto de la entrega o recogida.</div>
+                                    @if (TareaSeleccionada?.NoSavall == true) { <p class="small text-muted mb-2">La foto es opcional para esta tarea.</p> } else { <p class="small text-muted mb-2">Obligatoria para completar el servicio. Use Cámara en la tableta o seleccione una imagen desde el dispositivo.</p><div class="small text-danger border border-danger rounded p-3">Debe añadir una foto de la entrega o recogida.</div> }
                                 }
-                                else
+                                @if (solicitud.IdSolicitud > 0 && (fotos.Count > 0 || tiquesImagenes.Count > 0))
                                 {
                                     <div class="solicitud-fotos">
                                         @foreach (var foto in fotos)
@@ -1144,6 +1221,10 @@
                                                 <span class="solicitud-foto-fase">@FaseDeFoto(foto)</span><button type="button" class="solicitud-foto-miniatura" title="@($"Foto de {FaseDeFoto(foto)}: abrir original")" @onclick="() => AbrirFotoOriginalAsync(foto.Id)"><img src="@FotoDataUri(foto.Id)" alt="Abrir foto original" /></button>
                                                 <button type="button" class="btn btn-danger btn-sm btn-eliminar" title="Eliminar foto" aria-label="Eliminar foto" @onclick="() => EliminarFotoAsync(foto.Id)"><i class="oi oi-trash"></i></button>
                                             </div>
+                                        }
+                                        @foreach (var imagen in tiquesImagenes.Values)
+                                        {
+                                            <div class="solicitud-foto"><span class="solicitud-foto-fase">Tique</span><button type="button" class="solicitud-foto-miniatura" title="Abrir tique" @onclick="() => fotoSeleccionadaDataUri = imagen"><img src="@imagen" alt="Foto del tique" /></button></div>
                                         }
                                     </div>
                                 }
@@ -1178,6 +1259,7 @@
 }
 
 @code {
+    private SelectorDireccionSimilar? selectorDireccion;
     [Parameter]
     public int? Id { get; set; }
 
@@ -1209,17 +1291,30 @@
     public decimal? QueryLon { get; set; }
 
     private Solicitud? solicitud;
+    private string? emailEncargadoObra;
+    private string? emailEncargadoInicial;
+    private string? codigoObraEmail;
+    private bool emailEncargadoDisponible;
     private List<Operario>? operarios;
     private List<ApplicationUserDto>? usuariosList;
     private List<EstadoSolicitud>? estadosList;
     private List<Obra>? obras;
     private decimal? saldoEntregasObra;
+    private string? avisoSaldoMensaje;
+    private bool avisoSaldoVisible;
+    private TaskCompletionSource<bool>? respuestaAvisoSaldo;
+
+    private void ResponderAvisoSaldo(bool continuar)
+    {
+        avisoSaldoVisible = false;
+        respuestaAvisoSaldo?.TrySetResult(continuar);
+    }
     private List<Motivo>? motivosList;
     private List<Parametro>? parametrosList;
     private List<Contenedor>? contenedoresList;
     private List<Solicitud>? solicitudesConContenedores;
     private List<Planta>? plantas;
-    private List<ArticuloSage50>? tiposContenedor;
+    private List<ArticuloSage50>? tiposResiduo;
     private List<ContenedorTipo>? tiposContenedorLocales;
     private List<TarifaCabecera> tarifasVigentes = [];
     private List<ZonaComunSage50> zonasTarifas = [];
@@ -1261,6 +1356,7 @@ private List<TarifaSolicitudOpcion> tarifasOpciones = [];
     private string? codigoAmbosRecogidaPrevio;
     private bool entrega1Afectada;
     private bool entrega2Afectada;
+    private bool entrega3Afectada, entrega4Afectada;
     private bool recogida1Afectada;
     private bool recogida2Afectada;
     private string? firmaImagenBase64;
@@ -1268,12 +1364,22 @@ private List<TarifaSolicitudOpcion> tarifasOpciones = [];
     private bool firmaEliminada;
     private List<SolicitudFoto> fotos = [];
     private readonly Dictionary<int, string> fotosDataUri = [];
+    private readonly Dictionary<int, string> tiquesImagenes = [];
     private string? fotoSeleccionadaDataUri;
     private bool fotoCargando;
     private bool esAplicacionNativa;
     private bool procesandoTique;
     private bool revisionTiqueVisible;
     private TiquePesajeAnalisisResponse? tiqueAnalisis;
+    private bool PesajeHabilitado => TareaSeleccionada?.CreaAlbaran == true &&
+        EstadoRutaActual != EstadoServicio.RutaObra &&
+        (EstadoRutaActual != EstadoServicio.RutaPlanta ||
+         TareaSeleccionada.Recoger1 || TareaSeleccionada.Recoger2);
+    private EstadoServicio? EstadoRutaActual => ObtenerEstadoRuta(estadosList?.FirstOrDefault(estado => estado.IdEstado == solicitud?.Estado));
+    private static EstadoServicio? ObtenerEstadoRuta(EstadoSolicitud? estado) => estado?.EstadoServicio ??
+        (estado?.Descripcion?.Contains("iniciado", StringComparison.OrdinalIgnoreCase) == true || estado?.Descripcion?.Contains("ruta a obra", StringComparison.OrdinalIgnoreCase) == true
+            ? EstadoServicio.RutaObra
+            : estado?.Descripcion?.Contains("ruta a planta", StringComparison.OrdinalIgnoreCase) == true ? EstadoServicio.RutaPlanta : null);
     private string FaseFotoActual => solicitud is not null && estadosList?.FirstOrDefault(estado => estado.IdEstado == solicitud.Estado)?.EstadoServicio == EstadoServicio.RutaPlanta ? "PLANTA" : "OBRA";
     private DateTime? fechaPrevistaInicial;
     private bool confirmacionCrearSolicitudReprogramadaVisible;
@@ -1324,6 +1430,8 @@ private List<TarifaSolicitudOpcion> tarifasOpciones = [];
             var pendientes = new List<string>();
             if (tarea.Entrega1 && string.IsNullOrWhiteSpace(solicitud.CodigoEntrega)) pendientes.Add("Entrega [1]");
             if (tarea.Entrega2 && string.IsNullOrWhiteSpace(solicitud.CodigoAmbosEntrega)) pendientes.Add("Entrega [2]");
+            if (tarea.Entrega3 && string.IsNullOrWhiteSpace(solicitud.Codigo3Entrega)) pendientes.Add("Entrega [3]");
+            if (tarea.Entrega4 && string.IsNullOrWhiteSpace(solicitud.Codigo4Entrega)) pendientes.Add("Entrega [4]");
             if (tarea.Recoger1 && string.IsNullOrWhiteSpace(solicitud.CodigoRecogida)) pendientes.Add("Retirada [1]");
             if (tarea.Recoger2 && string.IsNullOrWhiteSpace(solicitud.CodigoAmbosRecogida)) pendientes.Add("Retirada [2]");
             return pendientes;
@@ -1367,7 +1475,7 @@ private List<TarifaSolicitudOpcion> tarifasOpciones = [];
             obras = await Http.GetFromJsonAsync<List<Obra>>("api/obras");
             tareasList = await Http.GetFromJsonAsync<List<Tarea>>("api/tareas");
             plantas = await Http.GetFromJsonAsync<List<Planta>>("api/plantas");
-            tiposContenedor = await Http.GetFromJsonAsync<List<ArticuloSage50>>("api/articulos-sage50/contenedores");
+            tiposResiduo = await Http.GetFromJsonAsync<List<ArticuloSage50>>("api/articulos-sage50/residuos");
             tiposContenedorLocales = await Http.GetFromJsonAsync<List<ContenedorTipo>>("api/contenedorestipos");
             motivosList = await Http.GetFromJsonAsync<List<Motivo>>("api/motivos");
             parametrosList = await Http.GetFromJsonAsync<List<Parametro>>("api/parametros");
@@ -1401,6 +1509,15 @@ private List<TarifaSolicitudOpcion> tarifasOpciones = [];
                     servicioSinObra = solicitud.IdCliente <= 0;
                     estadoInicial = solicitud.Estado;
                     fechaPrevistaInicial = solicitud.FechaPrevista;
+                    if (!string.IsNullOrWhiteSpace(solicitud.GuidDeCa))
+                    {
+                        try
+                        {
+                            var detalleDeCa = await Http.GetFromJsonAsync<DeCaDetalleDto>($"api/deca/solicitud/{solicitud.IdSolicitud}");
+                            urlDescargaDeCaOficina = detalleDeCa?.UrlDescarga;
+                        }
+                        catch { }
+                    }
                     if (Duplicate != true)
                     {
                         await CargarFirmaAsync();
@@ -1409,11 +1526,7 @@ private List<TarifaSolicitudOpcion> tarifasOpciones = [];
                 }
                 if (Duplicate == true && solicitud != null)
                 {
-                    solicitud.IdSolicitud = 0;
-                    solicitud.FechaSolicitud = DateTime.Today;
-                    solicitud.Bloqueado = false;
-                    solicitud.NotificacionInicioVisualizada = false;
-                    AplicarEstadoReprogramacion();
+                    PrepararSolicitudDuplicada();
                 }
                 else
                 {
@@ -1437,7 +1550,7 @@ private List<TarifaSolicitudOpcion> tarifasOpciones = [];
                 {
                     FechaSolicitud = DateTime.Today,
                     //FechaInicial = DateTime.Today,
-                    //FechaTarea = DateTime.Today,
+                    FechaTarea = DateTime.Today,
                     Estado = 1, // Introducido por defecto
                     Prioridad = 3, // Prioridad baja por defecto
                     IdConductor = null, // Sin asignar por defecto
@@ -1450,29 +1563,7 @@ private List<TarifaSolicitudOpcion> tarifasOpciones = [];
 
                 if (ObraId.HasValue)
                 {
-                    solicitud.IdCliente = ObraId.Value;
-                    var obra = obras?.FirstOrDefault(o => o.IdObra == ObraId.Value);
-                    if (obra != null)
-                    {
-                        solicitud.NombreObra = obra.Descripcion;
-                        solicitud.NombreCliente = obra.NombreCliente;
-                        solicitud.DireccionCliente = obra.Ubicacion;
-                        solicitud.PoblacionCliente = obra.Poblacion;
-                        solicitud.TelefonoCliente = obra.Telefono;
-                        solicitud.Encargado = obra.Encargado;
-                        solicitud.Movil = obra.Movil;
-
-                        if (TryParseCoordinate(obra.Libre1, out var oLat) && TryParseCoordinate(obra.Libre2, out var oLon) && (oLat != 0 || oLon != 0))
-                        {
-                            solicitud.Latitud = (decimal)oLat;
-                            solicitud.Longitud = (decimal)oLon;
-                            SyncCoordinates();
-                        }
-                        else
-                        {
-                            await GeocodificarUbicacionObraAsync(obra);
-                        }
-                    }
+                    await OnObraChangedAsync(ObraId.Value, mostrarAviso: false);
                 }
 
                 if (TareaId.HasValue)
@@ -1543,6 +1634,7 @@ private List<TarifaSolicitudOpcion> tarifasOpciones = [];
             }
 
             await CargarSaldoEntregasObraAsync(obras?.FirstOrDefault(obra => obra.IdObra == solicitud?.IdCliente));
+            await CargarEmailEncargadoAsync(ObraSeleccionada);
 
             solicitudInicial = SerializarSolicitud();
 
@@ -1567,12 +1659,19 @@ private List<TarifaSolicitudOpcion> tarifasOpciones = [];
 
     private void AbrirNuevoContenedor(string destino, string descripcion)
     {
+        if (solicitud is null || (solicitud.IdCliente <= 0 && solicitud.IdSolicitud <= 0))
+        {
+            errorMessage = "Guarde la solicitud o seleccione una obra antes de crear un contenedor.";
+            return;
+        }
         destinoNuevoContenedor = destino;
         destinoNuevoContenedorDescripcion = descripcion;
         errorNuevoContenedor = null;
         nuevoContenedor = new Contenedor
         {
-            EstadoFisico = destino.Contains("Recogida", StringComparison.Ordinal) ? "Entregado" : "Disponible",
+            EstadoFisico = "Entregado",
+            IdObraAsignada = solicitud.IdCliente > 0 ? solicitud.IdCliente : null,
+            IdSolicitudAsignada = solicitud.IdCliente > 0 ? null : solicitud.IdSolicitud,
             IdPlanta = IdPlantaOrigen ?? plantas?.FirstOrDefault()?.IdPlanta ?? 0
         };
         nuevoContenedorVisible = true;
@@ -1598,9 +1697,7 @@ private List<TarifaSolicitudOpcion> tarifasOpciones = [];
             var response = await Http.PostAsJsonAsync("api/contenedores", nuevoContenedor);
             if (!response.IsSuccessStatusCode)
             {
-                errorNuevoContenedor = await response.Content.ReadAsStringAsync();
-                if (string.IsNullOrWhiteSpace(errorNuevoContenedor))
-                    errorNuevoContenedor = "No se ha podido crear el contenedor.";
+                errorNuevoContenedor = await ObtenerMensajeErrorAsync(response, "No se ha podido crear el contenedor");
                 return;
             }
 
@@ -1609,8 +1706,10 @@ private List<TarifaSolicitudOpcion> tarifasOpciones = [];
             {
                 switch (destinoNuevoContenedor)
                 {
-                    case "CodigoEntrega": solicitud.CodigoEntrega = nuevoContenedor.NumSerie; break;
-                    case "CodigoAmbosEntrega": solicitud.CodigoAmbosEntrega = nuevoContenedor.NumSerie; break;
+                    case "CodigoEntrega": CambiarEntrega(1, nuevoContenedor.NumSerie); break;
+                    case "CodigoAmbosEntrega": CambiarEntrega(2, nuevoContenedor.NumSerie); break;
+                    case "Codigo3Entrega": CambiarEntrega(3, nuevoContenedor.NumSerie); break;
+                    case "Codigo4Entrega": CambiarEntrega(4, nuevoContenedor.NumSerie); break;
                     case "CodigoRecogida": solicitud.CodigoRecogida = nuevoContenedor.NumSerie; break;
                     case "CodigoAmbosRecogida": solicitud.CodigoAmbosRecogida = nuevoContenedor.NumSerie; break;
                 }
@@ -1714,6 +1813,7 @@ private List<TarifaSolicitudOpcion> tarifasOpciones = [];
                 return;
             }
             revisionTiqueVisible = true;
+            await CargarTiquesAsync();
         }
         catch (Exception ex)
         {
@@ -1736,6 +1836,7 @@ private List<TarifaSolicitudOpcion> tarifasOpciones = [];
                 new ConfirmarTiquePesajeRequest
                 {
                     NumeroAlbaran = tiqueAnalisis.NumeroAlbaran,
+                    NumeroProducto = tiqueAnalisis.NumeroProducto,
                     Matricula = tiqueAnalisis.Matricula,
                     Fecha = tiqueAnalisis.Fecha,
                     Hora = tiqueAnalisis.Hora,
@@ -1758,6 +1859,7 @@ private List<TarifaSolicitudOpcion> tarifasOpciones = [];
             solicitud.FechaPesaje = confirmado.Fecha;
             solicitud.HoraPesaje = confirmado.Hora;
             solicitud.KgAlbaran = confirmado.PesoNetoKg;
+            if (!string.IsNullOrWhiteSpace(confirmado.CodigoArticuloSage)) solicitud.TipoResiduo = confirmado.CodigoArticuloSage;
             revisionTiqueVisible = false;
             tiqueAnalisis = null;
         }
@@ -1816,6 +1918,7 @@ private List<TarifaSolicitudOpcion> tarifasOpciones = [];
     private async Task CargarFotosAsync()
     {
         if (solicitud?.IdSolicitud <= 0) return;
+        await CargarTiquesAsync();
         fotos = await Http.GetFromJsonAsync<List<SolicitudFoto>>($"api/solicitudes/{solicitud.IdSolicitud}/fotos") ?? [];
         fotosDataUri.Clear();
         foreach (var foto in fotos)
@@ -1827,6 +1930,25 @@ private List<TarifaSolicitudOpcion> tarifasOpciones = [];
             }
             catch { }
         }
+    }
+
+    private async Task CargarTiquesAsync()
+    {
+        if (solicitud?.IdSolicitud <= 0) return;
+        tiquesImagenes.Clear();
+        try
+        {
+            var tiques = await Http.GetFromJsonAsync<List<string>>($"api/solicitudes/{solicitud.IdSolicitud}/tique-pesaje/imagenes") ?? [];
+            foreach (var tique in tiques)
+            {
+                using var respuesta = await Http.GetAsync($"api/solicitudes/{solicitud.IdSolicitud}/tique-pesaje/imagenes/{Uri.EscapeDataString(tique)}");
+                if (!respuesta.IsSuccessStatusCode) continue;
+                var bytes = await respuesta.Content.ReadAsByteArrayAsync();
+                tiquesImagenes[0] = $"data:{respuesta.Content.Headers.ContentType?.MediaType ?? "image/jpeg"};base64,{Convert.ToBase64String(bytes)}";
+                break;
+            }
+        }
+        catch (Exception ex) { errorMessage = $"No se han podido cargar las fotos de los tiques: {ex.Message}"; }
     }
 
     private async Task EliminarFotoAsync(int idFoto)
@@ -1846,14 +1968,6 @@ private List<TarifaSolicitudOpcion> tarifasOpciones = [];
         if (solicitud?.IdSolicitud <= 0) return;
         try
         {
-            if (!esAplicacionNativa)
-            {
-                var url = new Uri(Http.BaseAddress!, $"api/solicitudes/{solicitud.IdSolicitud}/fotos/{idFoto}").AbsoluteUri;
-                if (!await JSRuntime.InvokeAsync<bool>("openPhotoWithLoading", url))
-                    errorMessage = "El navegador ha bloqueado la apertura de la foto.";
-                return;
-            }
-
             fotoCargando = true;
             fotoSeleccionadaDataUri = null;
             await InvokeAsync(StateHasChanged);
@@ -1915,14 +2029,41 @@ private List<TarifaSolicitudOpcion> tarifasOpciones = [];
         {
             solicitud.IdCliente = 0;
             solicitud.Bloqueado = false;
+            emailEncargadoObra = emailEncargadoInicial = codigoObraEmail = null;
+            emailEncargadoDisponible = false;
         }
     }
-    private async Task OnObraChangedAsync(int val)
+    private async Task CargarEmailEncargadoAsync(Obra? obra)
+    {
+        emailEncargadoDisponible = false;
+        emailEncargadoObra = emailEncargadoInicial = null;
+        codigoObraEmail = obra?.Codigo?.Trim();
+        if (string.IsNullOrWhiteSpace(codigoObraEmail)) return;
+        try
+        {
+            using var response = await Http.GetAsync($"api/obrasaux/{Uri.EscapeDataString(codigoObraEmail)}");
+            if (response.IsSuccessStatusCode)
+                emailEncargadoObra = (await response.Content.ReadFromJsonAsync<ObrasAux>())?.EmailEncargado1?.Trim();
+            else if (response.StatusCode != System.Net.HttpStatusCode.NotFound)
+                response.EnsureSuccessStatusCode();
+            emailEncargadoInicial = emailEncargadoObra;
+            emailEncargadoDisponible = true;
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"No se ha podido cargar el email del encargado: {ex.Message}";
+        }
+    }
+
+    private async Task OnObraChangedAsync(int val, bool mostrarAviso = true)
     {
         if (solicitud == null) return;
+        var solicitudAnterior = System.Text.Json.JsonSerializer.Deserialize<Solicitud>(System.Text.Json.JsonSerializer.Serialize(solicitud))!;
+        versionPropuesta++; conductorPropuestoId = null; mensajeConductorPropuesto = null;
         solicitud.IdCliente = val;
         servicioSinObra = false;
         var obra = obras?.FirstOrDefault(o => o.IdObra == val);
+        await CargarEmailEncargadoAsync(obra);
         if (obra != null)
         {
             solicitud.NombreObra = obra.Descripcion;
@@ -1948,6 +2089,20 @@ private List<TarifaSolicitudOpcion> tarifasOpciones = [];
 
             await ComprobarLicenciasOvpVigentesAsync(obra);
             await CargarSaldoEntregasObraAsync(obra);
+            if (mostrarAviso && (!Id.HasValue || Duplicate == true || solicitud.IdSolicitud == 0)
+                && !string.IsNullOrWhiteSpace(avisoSaldoMensaje))
+            {
+                respuestaAvisoSaldo = new TaskCompletionSource<bool>();
+                avisoSaldoVisible = true;
+                StateHasChanged();
+                var continuar = await respuestaAvisoSaldo.Task;
+                respuestaAvisoSaldo = null;
+                if (!continuar)
+                {
+                    await OnObraChangedAsync(0, mostrarAviso: false);
+                    return;
+                }
+            }
 
             if (TryParseCoordinate(obra.Libre1, out var oLat) && TryParseCoordinate(obra.Libre2, out var oLon) && (oLat != 0 || oLon != 0))
             {
@@ -1966,12 +2121,24 @@ private List<TarifaSolicitudOpcion> tarifasOpciones = [];
                 solicitud.LongitudObra = null;
                 StateHasChanged();
 
-                await GeocodificarUbicacionObraAsync(obra);
+                if (!await GeocodificarUbicacionObraAsync(obra))
+                {
+                    var avisoGeocodificacion = errorMessage;
+                    solicitud = solicitudAnterior;
+                    await CargarEmailEncargadoAsync(obras?.FirstOrDefault(o => o.IdObra == solicitud.IdCliente));
+                    await CargarSaldoEntregasObraAsync(obras?.FirstOrDefault(o => o.IdObra == solicitud.IdCliente));
+                    errorMessage = avisoGeocodificacion;
+                    StateHasChanged();
+                    return;
+                }
             }
+            await ProponerConductorAsync();
         }
         else
         {
+            conductorPropuestoId = null; mensajeConductorPropuesto = null; versionPropuesta++;
             saldoEntregasObra = null;
+            avisoSaldoMensaje = null;
             solicitud.NombreObra = null;
             solicitud.NombreCliente = null;
             solicitud.DireccionCliente = null;
@@ -1992,21 +2159,23 @@ private List<TarifaSolicitudOpcion> tarifasOpciones = [];
     private async Task CargarSaldoEntregasObraAsync(Obra? obra)
     {
         saldoEntregasObra = null;
+        avisoSaldoMensaje = null;
         var codigo = obra?.Codigo?.Trim();
         if (string.IsNullOrWhiteSpace(codigo)) return;
 
         try
         {
             await SetupHeadersAsync();
-            using var respuesta = await Http.GetAsync($"api/entregas-obra/saldo-control/{Uri.EscapeDataString(codigo)}");
-            if (respuesta.StatusCode == System.Net.HttpStatusCode.NoContent || !respuesta.IsSuccessStatusCode) return;
-
-            var saldo = await respuesta.Content.ReadFromJsonAsync<decimal>();
-            if (solicitud?.IdCliente == obra?.IdObra) saldoEntregasObra = saldo;
+            var resultado = await Http.GetFromJsonAsync<ComprobacionSaldoObra>($"api/entregas-obra/comprobar-solicitud/{Uri.EscapeDataString(codigo)}")
+                ?? throw new InvalidOperationException("No se ha podido comprobar el saldo de entregas.");
+            if (solicitud?.IdCliente != obra?.IdObra) return;
+            saldoEntregasObra = resultado.Saldo;
+            avisoSaldoMensaje = resultado.Aviso;
         }
         catch
         {
-            // El saldo es informativo: un fallo puntual no debe bloquear la edición de la solicitud.
+            if (solicitud?.IdCliente == obra?.IdObra)
+                avisoSaldoMensaje = "No se ha podido comprobar la forma de pago o el saldo de entregas de la obra.";
         }
     }
 
@@ -2082,6 +2251,10 @@ private List<TarifaSolicitudOpcion> tarifasOpciones = [];
         selectorLicenciaOvpVisible = false;
     }
 
+    private async Task<ResultadoBusquedaDireccion> BuscarDireccionConOpcionesAsync(string consulta, string? direccion) => selectorDireccion is null
+        ? await JSRuntime.InvokeAsync<ResultadoBusquedaDireccion>("buscarDireccionExacta", consulta, direccion)
+        : await selectorDireccion.BuscarAsync(consulta, direccion);
+
     private async Task<bool> GeocodificarUbicacionObraAsync(Obra obra)
     {
         if (solicitud == null || obra == null) return false;
@@ -2101,46 +2274,17 @@ private List<TarifaSolicitudOpcion> tarifasOpciones = [];
                 null);
         }
 
-        if (string.IsNullOrWhiteSpace(address))
+        var direccion = !string.IsNullOrWhiteSpace(obra.Ubicacion) ? obra.Ubicacion : solicitud.DireccionCliente;
+        if (string.IsNullOrWhiteSpace(address) || string.IsNullOrWhiteSpace(direccion))
         {
-            address = obra.Descripcion;
-        }
-
-        if (string.IsNullOrWhiteSpace(address))
-        {
-            StateHasChanged();
+            errorMessage = "Indique la dirección de la obra para buscar sus coordenadas.";
             return false;
         }
 
         try
         {
-            var searchQuery = (address + ", España").Replace("'", "\\'");
-            var jsScript = @"
-                (async () => {
-                    try {
-                        const fullQuery = '" + searchQuery + @"';
-                        let res = await fetch('https://nominatim.openstreetmap.org/search?format=json&countrycodes=es&q=' + encodeURIComponent(fullQuery) + '&limit=1');
-                        if (res.ok) {
-                            let data = await res.json();
-                            if (data && data.length > 0) {
-                                return { latitud: parseFloat(data[0].lat), longitud: parseFloat(data[0].lon) };
-                            }
-                        }
-                        let parts = fullQuery.split(',').map(p => p.trim()).filter(Boolean);
-                        let fallbackQuery = parts.length > 1 ? parts.slice(-2).join(', ') : fullQuery;
-                        res = await fetch('https://nominatim.openstreetmap.org/search?format=json&countrycodes=es&q=' + encodeURIComponent(fallbackQuery) + '&limit=1');
-                        if (res.ok) {
-                            let data = await res.json();
-                            if (data && data.length > 0) {
-                                return { latitud: parseFloat(data[0].lat), longitud: parseFloat(data[0].lon) };
-                            }
-                        }
-                    } catch (e) {}
-                    return null;
-                })()
-            ";
-
-            var geocodeResult = await JSRuntime.InvokeAsync<GpsPosition>("eval", jsScript);
+            var geocodeResult = await BuscarDireccionConOpcionesAsync(address, direccion);
+            if (geocodeResult is null || !geocodeResult.Encontrada) { errorMessage = geocodeResult?.Mensaje(address) ?? "No se pudo consultar la dirección. No se han asignado coordenadas."; return false; }
 
             if (geocodeResult != null && (geocodeResult.Latitud != 0 || geocodeResult.Longitud != 0))
             {
@@ -2154,6 +2298,7 @@ private List<TarifaSolicitudOpcion> tarifasOpciones = [];
         }
         catch
         {
+            errorMessage = "No se pudo consultar la dirección. No se han asignado coordenadas.";
         }
         StateHasChanged();
         return false;
@@ -2278,6 +2423,12 @@ private List<TarifaSolicitudOpcion> tarifasOpciones = [];
                 IdPlantaRegreso = solicitud.IdPlantaRegreso,
                 CodigoEntrega = solicitud.CodigoEntrega,
                 CodigoAmbosEntrega = solicitud.CodigoAmbosEntrega,
+                Codigo3Entrega = solicitud.Codigo3Entrega,
+                Codigo4Entrega = solicitud.Codigo4Entrega,
+                LatitudEntrega1 = solicitud.LatitudEntrega1, LongitudEntrega1 = solicitud.LongitudEntrega1,
+                LatitudEntrega2 = solicitud.LatitudEntrega2, LongitudEntrega2 = solicitud.LongitudEntrega2,
+                LatitudEntrega3 = solicitud.LatitudEntrega3, LongitudEntrega3 = solicitud.LongitudEntrega3,
+                LatitudEntrega4 = solicitud.LatitudEntrega4, LongitudEntrega4 = solicitud.LongitudEntrega4,
                 CodigoRecogida = solicitud.CodigoRecogida,
                 CodigoAmbosRecogida = solicitud.CodigoAmbosRecogida,
                 TipoResiduo = solicitud.TipoResiduo,
@@ -2499,6 +2650,40 @@ private List<TarifaSolicitudOpcion> tarifasOpciones = [];
         AplicarEstadoReprogramacion();
     }
 
+    private bool guardandoLecturaObservaciones;
+
+    private async Task CambiarLecturaObservacionesAsync(bool leidas)
+    {
+        if (solicitud is null || guardandoLecturaObservaciones) return;
+        if (!Id.HasValue || Duplicate == true || solicitud.IdSolicitud <= 0)
+        {
+            solicitud.ObservacionesConductorLeidas = leidas;
+            return;
+        }
+
+        guardandoLecturaObservaciones = true;
+        errorMessage = null;
+        try
+        {
+            await SetupHeadersAsync();
+            var response = await Http.PutAsJsonAsync($"api/solicitudes/{solicitud.IdSolicitud}/lectura-observaciones-conductor", new { Leidas = leidas, Observaciones = solicitud.ObservacionesConductor });
+            if (!response.IsSuccessStatusCode)
+            {
+                errorMessage = await ObtenerMensajeErrorAsync(response, "No se ha podido guardar la lectura de las observaciones");
+                return;
+            }
+            var guardada = await Http.GetFromJsonAsync<Solicitud>($"api/solicitudes/{solicitud.IdSolicitud}");
+            if (guardada is null || guardada.ObservacionesConductorLeidas != leidas)
+            {
+                errorMessage = "No se ha podido confirmar la lectura de las observaciones.";
+                return;
+            }
+            solicitud.ObservacionesConductorLeidas = leidas;
+        }
+        catch (Exception ex) { errorMessage = $"No se ha podido guardar la lectura de las observaciones: {ex.Message}"; }
+        finally { guardandoLecturaObservaciones = false; }
+    }
+
     private void OnObservacionesConductorChanged(string? valor)
     {
         if (solicitud == null) return;
@@ -2560,6 +2745,28 @@ private List<TarifaSolicitudOpcion> tarifasOpciones = [];
         var descripcion = estadosList?.FirstOrDefault(e => e.IdEstado == idEstado)?.Descripcion;
         return descripcion?.Contains("iniciado", StringComparison.OrdinalIgnoreCase) == true;
     }
+
+    // Es solo orden y texto de presentación: los identificadores enviados a la API no cambian.
+    private static int ObtenerOrdenSelectorEstado(EstadoSolicitud estado)
+    {
+        var descripcion = estado.Descripcion ?? string.Empty;
+        if (descripcion.Contains("pendiente", StringComparison.OrdinalIgnoreCase)) return 10;
+        if (descripcion.Contains("asignado", StringComparison.OrdinalIgnoreCase)
+            || descripcion.Contains("adjudicado", StringComparison.OrdinalIgnoreCase)) return 20;
+        if (estado.EstadoServicio == EstadoServicio.RutaObra
+            || descripcion.Contains("iniciado", StringComparison.OrdinalIgnoreCase)) return 30;
+        if (estado.EstadoServicio == EstadoServicio.RutaPlanta
+            || descripcion.Contains("ruta a planta", StringComparison.OrdinalIgnoreCase)) return 40;
+        if (descripcion.Contains("finalizado", StringComparison.OrdinalIgnoreCase)) return 50;
+        if (descripcion.Contains("anulado", StringComparison.OrdinalIgnoreCase)) return 60;
+        return 100 + estado.IdEstado;
+    }
+
+    private static string ObtenerEtiquetaSelectorEstado(EstadoSolicitud estado) =>
+        estado.EstadoServicio == EstadoServicio.RutaObra
+            || estado.Descripcion?.Contains("iniciado", StringComparison.OrdinalIgnoreCase) == true
+            ? "Ruta a Obra"
+            : !string.IsNullOrWhiteSpace(estado.Descripcion) ? estado.Descripcion : $"Estado {estado.IdEstado}";
 
     private bool EsEstadoFinalizado(int idEstado)
     {
@@ -2712,7 +2919,17 @@ private List<TarifaSolicitudOpcion> tarifasOpciones = [];
         }
     }
 
-    private async Task<bool> GuardarInternamenteAsync()
+    private bool avisoHorarioVisible;
+    private string? avisoHorarioMensaje;
+    private TaskCompletionSource<bool>? respuestaAvisoHorario;
+
+    private void ResponderAvisoHorario(bool continuar)
+    {
+        avisoHorarioVisible = false;
+        respuestaAvisoHorario?.TrySetResult(continuar);
+    }
+
+    private async Task<bool> GuardarInternamenteAsync(bool aceptarAvisosHorario = false)
     {
         if (solicitud == null) return false;
         if (firmaModificada && !PuedeFirmar)
@@ -2787,7 +3004,7 @@ private List<TarifaSolicitudOpcion> tarifasOpciones = [];
             HttpResponseMessage response;
             if (Id.HasValue && Duplicate != true && solicitud.IdSolicitud > 0)
             {
-                using var request = new HttpRequestMessage(HttpMethod.Put, $"api/solicitudes/{solicitud.IdSolicitud}")
+                using var request = new HttpRequestMessage(HttpMethod.Put, $"api/solicitudes/{solicitud.IdSolicitud}?aceptarAvisosHorario={aceptarAvisosHorario.ToString().ToLowerInvariant()}")
                 {
                     Content = JsonContent.Create(solicitud)
                 };
@@ -2812,11 +3029,20 @@ private List<TarifaSolicitudOpcion> tarifasOpciones = [];
             }
             else
             {
-                response = await Http.PostAsJsonAsync("api/solicitudes", solicitud);
+                response = await Http.PostAsJsonAsync($"api/solicitudes?aceptarAvisosHorario={aceptarAvisosHorario.ToString().ToLowerInvariant()}", solicitud);
             }
 
             if (response.IsSuccessStatusCode)
             {
+                if (Id.HasValue && Duplicate != true && solicitud.ObservacionesConductorLeidas)
+                {
+                    var solicitudGuardada = await Http.GetFromJsonAsync<Solicitud>($"api/solicitudes/{solicitud.IdSolicitud}");
+                    if (solicitudGuardada is null || !solicitudGuardada.ObservacionesConductorLeidas)
+                    {
+                        errorMessage = "La solicitud se ha guardado, pero no se ha confirmado la lectura de las observaciones. Si ha modificado el texto, vuelva a marcarlo como leído; en caso contrario, compruebe que la API está actualizada.";
+                        return false;
+                    }
+                }
                 if (!Id.HasValue || Duplicate == true || solicitud.IdSolicitud == 0)
                 {
                     var created = await response.Content.ReadFromJsonAsync<Solicitud>();
@@ -2834,12 +3060,39 @@ private List<TarifaSolicitudOpcion> tarifasOpciones = [];
                 if (firmaModificada && !await GuardarFirmaAsync())
                     return false;
 
+                if (emailEncargadoDisponible && codigoObraEmail is not null && !string.Equals(emailEncargadoObra, emailEncargadoInicial, StringComparison.Ordinal))
+                {
+                    var emailResponse = await Http.PutAsJsonAsync($"api/obrasaux/{Uri.EscapeDataString(codigoObraEmail)}/email-encargado", new { Email = emailEncargadoObra });
+                    if (!emailResponse.IsSuccessStatusCode)
+                    {
+                        errorMessage = await ObtenerMensajeErrorAsync(emailResponse, "La solicitud se ha guardado, pero no el correo del encargado");
+                        return false;
+                    }
+                    emailEncargadoInicial = emailEncargadoObra;
+                }
+
                 solicitudInicial = SerializarSolicitud();
                 unsavedChangesGuard?.AllowNextNavigation();
                 return true;
             }
             else
             {
+                if (!aceptarAvisosHorario && response.StatusCode == System.Net.HttpStatusCode.Conflict)
+                {
+                    ApiError? apiError = null;
+                    try { apiError = await response.Content.ReadFromJsonAsync<ApiError>(); }
+                    catch (System.Text.Json.JsonException) { }
+                    if (apiError?.AvisosHorario == true)
+                    {
+                        avisoHorarioMensaje = apiError.Message;
+                        respuestaAvisoHorario = new TaskCompletionSource<bool>();
+                        avisoHorarioVisible = true;
+                        StateHasChanged();
+                        var continuar = await respuestaAvisoHorario.Task;
+                        respuestaAvisoHorario = null;
+                        return continuar && await GuardarInternamenteAsync(true);
+                    }
+                }
                 errorMessage = await ObtenerMensajeErrorAsync(response, "Error al guardar la solicitud");
                 return false;
             }
@@ -2909,13 +3162,49 @@ private List<TarifaSolicitudOpcion> tarifasOpciones = [];
     private void DuplicarSolicitudActual()
     {
         if (solicitud == null) return;
+        Duplicate = true;
+        PrepararSolicitudDuplicada();
+        StateHasChanged();
+    }
+
+    private void PrepararSolicitudDuplicada()
+    {
+        if (solicitud == null) return;
         solicitud.IdSolicitud = 0;
         solicitud.FechaSolicitud = DateTime.Today;
         solicitud.Bloqueado = false;
         solicitud.NotificacionInicioVisualizada = false;
-        Duplicate = true;
+        solicitud.Estado = 0;
+        solicitud.EstadoSolicitud = null;
+        solicitud.FechaAnulacion = null;
+        solicitud.MotivoReprogramacion = null;
+        solicitud.IdSolicitudReprogramada = null;
+        solicitud.IdSolicitudAnteriorViaje = null;
+        solicitud.IdPeriodicidadObraEjecucion = null;
+        solicitud.HoraLlegada = null;
+        solicitud.FirmaNombre = null;
+        solicitud.FirmaDni = null;
+        solicitud.FirmaPath = null;
+        solicitud.AlbaranPlanta = null;
+        solicitud.KgAlbaran = null;
+        solicitud.FechaPesaje = null;
+        solicitud.HoraPesaje = null;
+        solicitud.AlbaranSerieSage = null;
+        solicitud.AlbaranNumeroSage = null;
+        solicitud.GuidDeCa = null;
+        solicitud.FechaHoraEmisionDeCa = null;
+        solicitud.TipoDeCaEmitido = null;
+        solicitud.RutaArchivoDeCa = null;
+        solicitud.UrlPublicaDeCa = null;
+        solicitud.ObservacionesConductorLeidas = false;
+        estadoInicial = null;
+        finalizadaDesbloqueada = false;
+        passwordFinalizadaVisible = false;
+        firmaImagenBase64 = null;
+        firmaModificada = false;
+        firmaEliminada = false;
+        urlDescargaDeCaOficina = null;
         AplicarEstadoReprogramacion();
-        StateHasChanged();
     }
 
     private bool PuedeEditarSolicitud => solicitud == null || !EsEstadoFinalizado(estadoInicial ?? 0) || finalizadaDesbloqueada;
@@ -3000,7 +3289,8 @@ private List<TarifaSolicitudOpcion> tarifasOpciones = [];
     private bool HayCambiosPendientes =>
         solicitud != null
         && !string.IsNullOrEmpty(solicitudInicial)
-        && !string.Equals(solicitudInicial, SerializarSolicitud(), StringComparison.Ordinal);
+        && (!string.Equals(solicitudInicial, SerializarSolicitud(), StringComparison.Ordinal)
+            || !string.Equals(emailEncargadoObra, emailEncargadoInicial, StringComparison.Ordinal));
 
     private string? SerializarSolicitud() => solicitud == null
         ? null
@@ -3120,7 +3410,7 @@ private List<TarifaSolicitudOpcion> tarifasOpciones = [];
                 }
                 else
                 {
-                    await GeocodificarUbicacionObraAsync(obraObj);
+                    if (!await GeocodificarUbicacionObraAsync(obraObj)) return false;
                 }
             }
         }
@@ -3219,6 +3509,7 @@ private List<TarifaSolicitudOpcion> tarifasOpciones = [];
     private sealed class ApiError
     {
         public string? Message { get; set; }
+        public bool AvisosHorario { get; set; }
     }
 
     private static async Task<string> ObtenerMensajeErrorAsync(HttpResponseMessage response, string mensajeBase)
@@ -3247,14 +3538,6 @@ private List<TarifaSolicitudOpcion> tarifasOpciones = [];
     private async Task VerCoordenadasEnMapa()
     {
         if (solicitud == null) return;
-
-        if (HayCambiosPendientes)
-        {
-            if (!await GuardarInternamenteAsync())
-            {
-                return;
-            }
-        }
 
         SyncCoordinates();
 
@@ -3298,45 +3581,20 @@ private List<TarifaSolicitudOpcion> tarifasOpciones = [];
         {
             if (obraObj != null)
             {
-                if (await GeocodificarUbicacionObraAsync(obraObj))
-                {
-                    lat = (double?)solicitud.Latitud;
-                    lon = (double?)solicitud.Longitud;
-                }
+                if (!await GeocodificarUbicacionObraAsync(obraObj)) return;
+                lat = (double?)solicitud.Latitud;
+                lon = (double?)solicitud.Longitud;
             }
             else
             {
                 var addressToSearch = ST1Savall.MapHelper.BuildNormalizedQuery(solicitud.DireccionCliente, solicitud.PoblacionCliente, null, null);
                 if (!string.IsNullOrWhiteSpace(addressToSearch))
                 {
+                    if (string.IsNullOrWhiteSpace(solicitud.DireccionCliente)) { errorMessage = "Indique la dirección para buscar sus coordenadas."; return; }
                     try
                     {
-                        var searchQuery = (addressToSearch + ", España").Replace("'", "\\'");
-                        var jsScript = @"
-                            (async () => {
-                                try {
-                                    const fullQuery = '" + searchQuery + @"';
-                                    let res = await fetch('https://nominatim.openstreetmap.org/search?format=json&countrycodes=es&q=' + encodeURIComponent(fullQuery) + '&limit=1');
-                                    if (res.ok) {
-                                        let data = await res.json();
-                                        if (data && data.length > 0) {
-                                            return { latitud: parseFloat(data[0].lat), longitud: parseFloat(data[0].lon) };
-                                        }
-                                    }
-                                    let parts = fullQuery.split(',').map(p => p.trim()).filter(Boolean);
-                                    let fallbackQuery = parts.length > 1 ? parts.slice(-2).join(', ') : fullQuery;
-                                    res = await fetch('https://nominatim.openstreetmap.org/search?format=json&countrycodes=es&q=' + encodeURIComponent(fallbackQuery) + '&limit=1');
-                                    if (res.ok) {
-                                        let data = await res.json();
-                                        if (data && data.length > 0) {
-                                            return { latitud: parseFloat(data[0].lat), longitud: parseFloat(data[0].lon) };
-                                        }
-                                    }
-                                } catch (e) {}
-                                return null;
-                            })()
-                        ";
-                        var geocodeResult = await JSRuntime.InvokeAsync<GpsPosition>("eval", jsScript);
+                        var geocodeResult = await BuscarDireccionConOpcionesAsync(addressToSearch, solicitud.DireccionCliente);
+                        if (geocodeResult is null || !geocodeResult.Encontrada) { errorMessage = geocodeResult?.Mensaje(addressToSearch) ?? "No se pudo consultar la dirección. No se han asignado coordenadas."; return; }
                         if (geocodeResult != null && (geocodeResult.Latitud != 0 || geocodeResult.Longitud != 0))
                         {
                             solicitud.Latitud = (decimal)geocodeResult.Latitud;
@@ -3350,8 +3608,9 @@ private List<TarifaSolicitudOpcion> tarifasOpciones = [];
                             }
                         }
                     }
-                    catch { }
+                    catch { errorMessage = "No se pudo consultar la dirección. No se han asignado coordenadas."; return; }
                 }
+                else { errorMessage = "Indique la dirección para buscar sus coordenadas."; return; }
             }
         }
 
@@ -3363,6 +3622,8 @@ private List<TarifaSolicitudOpcion> tarifasOpciones = [];
         {
             address = solicitud.NombreObra ?? "Ubicación de Solicitud";
         }
+
+        if (HayCambiosPendientes && !await GuardarInternamenteAsync()) return;
 
         var backUrl = solicitud.IdSolicitud > 0
             ? $"/modelos/solicitudes/edit/{solicitud.IdSolicitud}"
@@ -3377,7 +3638,7 @@ private List<TarifaSolicitudOpcion> tarifasOpciones = [];
             var cont = contenedoresList?.FirstOrDefault(c => c.NumSerie == serie);
             if (cont != null)
             {
-                tipo = tiposContenedor?.FirstOrDefault(t => string.Equals(t.Codigo, cont.CodigoArticulo, StringComparison.OrdinalIgnoreCase))?.Descripcion ?? "Contenedor";
+                tipo = cont.Tipo?.Descripcion ?? "Contenedor";
             }
         }
 
@@ -3481,23 +3742,143 @@ private List<TarifaSolicitudOpcion> tarifasOpciones = [];
 
     private int? IdPlantaOrigen => solicitud?.IdPlantaOrigen;
 
+    private static string? CodigoEntrega(Solicitud s, int numero) => numero switch
+    {
+        1 => s.CodigoEntrega, 2 => s.CodigoAmbosEntrega, 3 => s.Codigo3Entrega, 4 => s.Codigo4Entrega, _ => null
+    };
+
+    private static (decimal? Lat, decimal? Lon) CoordenadasEntrega(Solicitud s, int numero) => numero switch
+    {
+        1 => (s.LatitudEntrega1, s.LongitudEntrega1), 2 => (s.LatitudEntrega2, s.LongitudEntrega2),
+        3 => (s.LatitudEntrega3, s.LongitudEntrega3), 4 => (s.LatitudEntrega4, s.LongitudEntrega4), _ => (null, null)
+    };
+
+    private static void EstablecerCoordenadasEntrega(Solicitud s, int numero, decimal? lat, decimal? lon)
+    {
+        switch (numero)
+        {
+            case 1: s.LatitudEntrega1 = lat; s.LongitudEntrega1 = lon; break;
+            case 2: s.LatitudEntrega2 = lat; s.LongitudEntrega2 = lon; break;
+            case 3: s.LatitudEntrega3 = lat; s.LongitudEntrega3 = lon; break;
+            case 4: s.LatitudEntrega4 = lat; s.LongitudEntrega4 = lon; break;
+        }
+    }
+
+    private async Task ObtenerUbicacionEntregaAsync(int numero)
+    {
+        if (solicitud is null) return;
+        if (string.IsNullOrWhiteSpace(CodigoEntrega(solicitud, numero)))
+        {
+            errorMessage = "Seleccione un contenedor para registrar su ubicación.";
+            return;
+        }
+        var solicitudActual = solicitud;
+        var serie = CodigoEntrega(solicitudActual, numero);
+        try
+        {
+            var posicion = await JSRuntime.InvokeAsync<GpsPosition>("eval", @"new Promise((resolve, reject) => {
+                if (!navigator.geolocation) { reject('Geolocalización no disponible'); return; }
+                navigator.geolocation.getCurrentPosition(p => resolve({ latitud: p.coords.latitude, longitud: p.coords.longitude }),
+                    e => reject(e.message), { enableHighAccuracy: true, timeout: 5000, maximumAge: 0 });
+            })");
+            if (posicion is not null && solicitud == solicitudActual && string.Equals(serie, CodigoEntrega(solicitudActual, numero), StringComparison.OrdinalIgnoreCase))
+            {
+                EstablecerCoordenadasEntrega(solicitudActual, numero, (decimal)posicion.Latitud, (decimal)posicion.Longitud);
+                errorMessage = null;
+            }
+        }
+        catch (Exception ex) { errorMessage = $"No se pudo obtener la ubicación: {ex.Message}"; }
+    }
+
+    private async Task VerUbicacionContenedorAsync(int numero, bool recogida)
+    {
+        if (solicitud is null) return;
+        var serie = recogida ? (numero == 1 ? solicitud.CodigoRecogida : solicitud.CodigoAmbosRecogida) : CodigoEntrega(solicitud, numero);
+        if (string.IsNullOrWhiteSpace(serie)) { errorMessage = "Seleccione un contenedor para ver su ubicación."; return; }
+        (decimal? Lat, decimal? Lon) coordenadas = (null, null);
+        if (recogida && !string.IsNullOrWhiteSpace(serie))
+        {
+            var ultimoMovimiento = solicitudesConContenedores?
+                .Where(s => s.IdSolicitud != solicitud.IdSolicitud && !s.FechaAnulacion.HasValue && !EsEstadoAnulado(s.Estado)
+                    && (s.FechaTarea ?? s.FechaSolicitud ?? DateTime.MinValue).Date <= DateTime.Today && CoincideNumeroSerie(s, serie))
+                .OrderBy(s => s.FechaTarea ?? s.FechaSolicitud ?? DateTime.MinValue).ThenBy(s => s.IdSolicitud).LastOrDefault();
+            var entrega = ultimoMovimiento is not null && EsEntrega(ultimoMovimiento, serie) && !EsRetirada(ultimoMovimiento, serie) ? ultimoMovimiento : null;
+            if (entrega is not null)
+            {
+                var linea = Enumerable.Range(1, 4).FirstOrDefault(i => string.Equals(CodigoEntrega(entrega, i)?.Trim(), serie.Trim(), StringComparison.OrdinalIgnoreCase));
+                coordenadas = CoordenadasEntrega(entrega, linea);
+                if (!coordenadas.Lat.HasValue || !coordenadas.Lon.HasValue)
+                    coordenadas = (entrega.Latitud, entrega.Longitud);
+            }
+        }
+        else if (!recogida && !string.IsNullOrWhiteSpace(serie)) coordenadas = CoordenadasEntrega(solicitud, numero);
+        if (!coordenadas.Lat.HasValue || !coordenadas.Lon.HasValue) coordenadas = (solicitud.Latitud, solicitud.Longitud);
+        var obraSeleccionada = obras?.FirstOrDefault(o => o.IdObra == solicitud.IdCliente);
+        if ((!coordenadas.Lat.HasValue || !coordenadas.Lon.HasValue) && obraSeleccionada is not null
+            && TryParseCoordinate(obraSeleccionada.Libre1, out var latObra) && TryParseCoordinate(obraSeleccionada.Libre2, out var lonObra))
+            coordenadas = ((decimal)latObra, (decimal)lonObra);
+        var direccion = obraSeleccionada is not null
+            ? ST1Savall.MapHelper.BuildNormalizedQuery(obraSeleccionada.Ubicacion, obraSeleccionada.Poblacion, obraSeleccionada.Provincia, obraSeleccionada.CodigoPostal)
+            : ST1Savall.MapHelper.BuildNormalizedQuery(solicitud.DireccionCliente, solicitud.PoblacionCliente, null, null);
+        if ((!coordenadas.Lat.HasValue || !coordenadas.Lon.HasValue) && string.IsNullOrWhiteSpace(direccion)) { errorMessage = "La obra no tiene coordenadas ni dirección disponibles."; return; }
+        if ((HayCambiosPendientes || solicitud.IdSolicitud <= 0 || Duplicate == true) && !await GuardarInternamenteAsync()) return;
+        var coordenadasUrl = coordenadas.Lat.HasValue && coordenadas.Lon.HasValue
+            ? $"&lat={coordenadas.Lat.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)}&lon={coordenadas.Lon.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)}" : "";
+        var tipo = string.IsNullOrWhiteSpace(serie) ? "Ubicación de la obra" : contenedoresList?.FirstOrDefault(c => string.Equals(c.NumSerie?.Trim(), serie.Trim(), StringComparison.OrdinalIgnoreCase))?.Tipo?.Descripcion ?? "Contenedor";
+        var obra = solicitud.NombreObra ?? "";
+        var backUrl = $"/modelos/solicitudes/edit/{solicitud.IdSolicitud}";
+        var mapsUrl = $"/modelos/contenedores/mapa?address={Uri.EscapeDataString(direccion ?? "")}&title={Uri.EscapeDataString(tipo)}&serie={Uri.EscapeDataString(serie ?? "")}&obra={Uri.EscapeDataString(obra)}{coordenadasUrl}&retornarCoordenadas=false&backUrl={Uri.EscapeDataString(backUrl)}";
+        NavigationManager.NavigateTo(mapsUrl);
+    }
+
     private List<Contenedor> contenedoresEntrega => contenedoresList?
-        .Where(c => !EstaSeleccionadoParaRetirada(c)
+        .Where(c => (!EstaSeleccionadoParaRetirada(c) || PermiteMismoContenedorEnCambio)
+            && (!c.IdSolicitudAsignada.HasValue || c.IdSolicitudAsignada == solicitud?.IdSolicitud)
+            && (string.Equals(c.EstadoFisico, "Disponible", StringComparison.OrdinalIgnoreCase) || !c.IdObraAsignada.HasValue || c.IdObraAsignada == solicitud?.IdCliente)
             && (EsContenedorActual(c, solicitud?.CodigoEntrega)
             || EsContenedorActual(c, solicitud?.CodigoAmbosEntrega)
+            || EsContenedorActual(c, solicitud?.Codigo3Entrega)
+            || EsContenedorActual(c, solicitud?.Codigo4Entrega)
+            || (PermiteMismoContenedorEnCambio && EstaSeleccionadoParaRetirada(c) && EstaEntregadoEnObraSeleccionada(c))
             || (IdPlantaOrigen.HasValue
                 && c.IdPlanta == IdPlantaOrigen.Value
-                && string.Equals(c.EstadoFisico, "Disponible", StringComparison.OrdinalIgnoreCase)
-                && !EstaEntregadoActualmente(c.NumSerie))))
+                && string.Equals(c.EstadoFisico, "Disponible", StringComparison.OrdinalIgnoreCase))))
         .OrderBy(c => c.NumSerie)
         .ToList() ?? new List<Contenedor>();
 
     // DxComboBox devuelve null al pulsar el botón de limpiar. Se asigna de forma
     // explícita al modelo para que el valor anterior no reaparezca al cerrar la lista.
-    private void CambiarEntrega1(string? valor) => AsignarContenedor(valor, (s, v) => s.CodigoEntrega = v);
-    private void CambiarEntrega2(string? valor) => AsignarContenedor(valor, (s, v) => s.CodigoAmbosEntrega = v);
-    private void CambiarRecogida1(string? valor) => AsignarContenedor(valor, (s, v) => s.CodigoRecogida = v);
-    private void CambiarRecogida2(string? valor) => AsignarContenedor(valor, (s, v) => s.CodigoAmbosRecogida = v);
+    private void CambiarEntrega1(string? valor) => CambiarEntrega(1, valor);
+    private void CambiarEntrega2(string? valor) => CambiarEntrega(2, valor);
+    private void CambiarEntregaAdicional(int numero, string? valor) => CambiarEntrega(numero, valor);
+    private void CambiarEntrega(int numero, string? valor) => AsignarContenedor(valor, (s, v) =>
+    {
+        if (!string.Equals(CodigoEntrega(s, numero)?.Trim(), v?.Trim(), StringComparison.OrdinalIgnoreCase))
+            EstablecerCoordenadasEntrega(s, numero, null, null);
+        switch (numero) { case 1: s.CodigoEntrega = v; break; case 2: s.CodigoAmbosEntrega = v; break; case 3: s.Codigo3Entrega = v; break; case 4: s.Codigo4Entrega = v; break; }
+    });
+    private Task CambiarRecogida1(string? valor) => AsignarRecogida(valor, (s, v) => s.CodigoRecogida = v);
+    private Task CambiarRecogida2(string? valor) => AsignarRecogida(valor, (s, v) => s.CodigoAmbosRecogida = v);
+
+    private async Task AsignarRecogida(string? valor, Action<Solicitud, string?> asignar)
+    {
+        if (solicitud is null) return;
+        if (string.IsNullOrWhiteSpace(valor)) { asignar(solicitud, null); return; }
+        var contenedor = contenedoresRecogida.FirstOrDefault(c => string.Equals(c.NumSerie, valor, StringComparison.OrdinalIgnoreCase));
+        if (contenedor is null) return;
+        if (!EstaEntregadoEnObraSeleccionada(contenedor) && !(PermiteMismoContenedorEnCambio && EstaSeleccionadoParaEntrega(contenedor)))
+        {
+            try
+            {
+                using var respuesta = await Http.PostAsJsonAsync($"api/contenedores/{contenedor.IdContenedor}/asignar-obra", new { IdObra = solicitud.IdCliente });
+                if (!respuesta.IsSuccessStatusCode) { errorMessage = await ObtenerMensajeErrorAsync(respuesta, "No se ha podido asignar el contenedor a la obra"); return; }
+                contenedor.IdObraAsignada = solicitud.IdCliente;
+                contenedor.EstadoFisico = "Entregado";
+            }
+            catch (Exception ex) { errorMessage = $"No se ha podido asignar el contenedor a la obra: {ex.Message}"; return; }
+        }
+        asignar(solicitud, contenedor.NumSerie);
+    }
 
     private void AsignarContenedor(string? valor, Action<Solicitud, string?> asignar)
     {
@@ -3514,8 +3895,8 @@ private List<TarifaSolicitudOpcion> tarifasOpciones = [];
             asignar(solicitud, valor);
     }
 
-    private void LimpiarEntrega1() => LimpiarContenedor((s, v) => s.CodigoEntrega = v);
-    private void LimpiarEntrega2() => LimpiarContenedor((s, v) => s.CodigoAmbosEntrega = v);
+    private void LimpiarEntrega1() { CambiarEntrega(1, null); selectorContenedorVersion++; }
+    private void LimpiarEntrega2() { CambiarEntrega(2, null); selectorContenedorVersion++; }
     private void LimpiarRecogida1() => LimpiarContenedor((s, v) => s.CodigoRecogida = v);
     private void LimpiarRecogida2() => LimpiarContenedor((s, v) => s.CodigoAmbosRecogida = v);
 
@@ -3526,12 +3907,13 @@ private List<TarifaSolicitudOpcion> tarifasOpciones = [];
         selectorContenedorVersion++;
     }
 
+    private bool MostrarDisponiblesParaRetirada => solicitud?.IdCliente > 0 && (IsRecogidaEnabled || IsRecogida2Enabled)
+        && !(contenedoresList?.Any(c => (!EstaSeleccionadoParaEntrega(c) || PermiteMismoContenedorEnCambio) && EstaEntregadoEnObraSeleccionada(c)) ?? false);
+
     private List<Contenedor> contenedoresRecogida => contenedoresList?
-        .Where(c => !EstaSeleccionadoParaEntrega(c)
-            && (EsContenedorActual(c, solicitud?.CodigoRecogida)
-            || EsContenedorActual(c, solicitud?.CodigoAmbosRecogida)
-            || EstaEntregadoEnObraSeleccionada(c)
-            || EstaEntregadoDePlantaSinObra(c)))
+        .Where(c => (!EstaSeleccionadoParaEntrega(c) || PermiteMismoContenedorEnCambio) && (EstaEntregadoEnObraSeleccionada(c)
+            || (PermiteMismoContenedorEnCambio && EstaSeleccionadoParaEntrega(c))
+            || (MostrarDisponiblesParaRetirada && string.Equals(c.EstadoFisico, "Disponible", StringComparison.OrdinalIgnoreCase))))
         .OrderBy(c => c.NumSerie)
         .ToList() ?? new List<Contenedor>();
 
@@ -3541,7 +3923,9 @@ private List<TarifaSolicitudOpcion> tarifasOpciones = [];
 
     private bool EstaSeleccionadoParaEntrega(Contenedor contenedor) =>
         EsContenedorActual(contenedor, solicitud?.CodigoEntrega)
-        || EsContenedorActual(contenedor, solicitud?.CodigoAmbosEntrega);
+        || EsContenedorActual(contenedor, solicitud?.CodigoAmbosEntrega)
+        || EsContenedorActual(contenedor, solicitud?.Codigo3Entrega)
+        || EsContenedorActual(contenedor, solicitud?.Codigo4Entrega);
 
     private bool EstaSeleccionadoParaRetirada(Contenedor contenedor) =>
         EsContenedorActual(contenedor, solicitud?.CodigoRecogida)
@@ -3549,11 +3933,16 @@ private List<TarifaSolicitudOpcion> tarifasOpciones = [];
 
     private bool EstaEntregadoEnObraSeleccionada(Contenedor contenedor)
     {
-        var entrega = UltimaEntregaVigente(contenedor.NumSerie);
+        if (string.Equals(contenedor.EstadoFisico, "Disponible", StringComparison.OrdinalIgnoreCase)) return false;
+        if (contenedor.IdSolicitudAsignada.HasValue)
+            return contenedor.IdSolicitudAsignada == solicitud?.IdSolicitud && string.Equals(contenedor.EstadoFisico, "Entregado", StringComparison.OrdinalIgnoreCase);
+        if (contenedor.IdObraAsignada.HasValue)
+            return contenedor.IdObraAsignada == solicitud?.IdCliente && string.Equals(contenedor.EstadoFisico, "Entregado", StringComparison.OrdinalIgnoreCase);
+        var entrega = UltimaEntregaVigente(contenedor.NumSerie, excluirSolicitudActual: true);
         if (entrega == null) return false;
 
-        if (solicitud?.IdCliente > 0 && entrega.IdCliente == solicitud.IdCliente)
-            return true;
+        if (solicitud?.IdCliente > 0)
+            return entrega.IdCliente == solicitud.IdCliente;
 
         if (!string.IsNullOrWhiteSpace(solicitud?.NombreObra) &&
             string.Equals(entrega.NombreObra?.Trim(), solicitud.NombreObra.Trim(), StringComparison.OrdinalIgnoreCase))
@@ -3586,10 +3975,10 @@ private List<TarifaSolicitudOpcion> tarifasOpciones = [];
 
     private bool EstaEntregadoActualmente(string numeroSerie) => UltimaEntregaVigente(numeroSerie) is not null;
 
-    private Solicitud? UltimaEntregaVigente(string numeroSerie)
+    private Solicitud? UltimaEntregaVigente(string numeroSerie, bool excluirSolicitudActual = false)
     {
         var ultimoMovimiento = solicitudesConContenedores?
-            .Where(s => CoincideNumeroSerie(s, numeroSerie))
+            .Where(s => (!excluirSolicitudActual || s.IdSolicitud != solicitud?.IdSolicitud) && CoincideNumeroSerie(s, numeroSerie))
             .OrderBy(s => s.FechaTarea ?? s.FechaSolicitud ?? DateTime.MinValue)
             .ThenBy(s => s.IdSolicitud)
             .LastOrDefault();
@@ -3602,7 +3991,9 @@ private List<TarifaSolicitudOpcion> tarifasOpciones = [];
 
     private static bool EsEntrega(Solicitud solicitud, string numeroSerie) =>
         string.Equals(solicitud.CodigoEntrega, numeroSerie, StringComparison.OrdinalIgnoreCase)
-        || string.Equals(solicitud.CodigoAmbosEntrega, numeroSerie, StringComparison.OrdinalIgnoreCase);
+        || string.Equals(solicitud.CodigoAmbosEntrega, numeroSerie, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(solicitud.Codigo3Entrega, numeroSerie, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(solicitud.Codigo4Entrega, numeroSerie, StringComparison.OrdinalIgnoreCase);
 
     private static bool EsRetirada(Solicitud solicitud, string numeroSerie) =>
         string.Equals(solicitud.CodigoRecogida, numeroSerie, StringComparison.OrdinalIgnoreCase)
@@ -3611,26 +4002,15 @@ private List<TarifaSolicitudOpcion> tarifasOpciones = [];
     private Tarea? TareaSeleccionada => tareasList?
         .FirstOrDefault(t => t.IdTarea == solicitud?.IdTipoTarea);
 
-    private IEnumerable<Tarea> TareasDisponibles => tareasList?.Where(PuedeSeleccionarTarea)
+    private IEnumerable<Tarea> TareasDisponibles => tareasList
         ?? Enumerable.Empty<Tarea>();
-
-    private bool TieneContenedoresEnObra => solicitud?.IdCliente > 0
-        && (solicitudesConContenedores?.Any(s => s.IdCliente == solicitud.IdCliente) == true
-            || contenedoresList?.Any(EstaEntregadoEnObraSeleccionada) == true);
-
-    private bool TieneContenedoresDisponiblesParaRecogida =>
-        TieneContenedoresEnObra || (contenedoresList?.Any(EstaEntregadoDePlantaSinObra) == true);
-
-    private bool PuedeSeleccionarTarea(Tarea tarea) =>
-        !RequiereContenedorExistente(tarea) || TieneContenedoresDisponiblesParaRecogida;
-
-    private static bool RequiereContenedorExistente(Tarea tarea) =>
-        tarea.Recoger1 || tarea.Recoger2;
 
     private bool IsEntregaEnabled => TareaSeleccionada?.Entrega1 == true;
     private bool IsEntrega2Enabled => TareaSeleccionada?.Entrega2 == true;
     private bool IsRecogidaEnabled => TareaSeleccionada?.Recoger1 == true;
     private bool IsRecogida2Enabled => TareaSeleccionada?.Recoger2 == true;
+    private bool PermiteMismoContenedorEnCambio => (IsEntregaEnabled || IsEntrega2Enabled || TareaSeleccionada?.Entrega3 == true || TareaSeleccionada?.Entrega4 == true)
+        && (IsRecogidaEnabled || IsRecogida2Enabled);
     private bool RequiereTipoResiduo => TareaSeleccionada?.Recoger1 == true || TareaSeleccionada?.Recoger2 == true;
 
     private void OnTareaChanged(int val)
@@ -3639,18 +4019,14 @@ private List<TarifaSolicitudOpcion> tarifasOpciones = [];
         if (solicitud.IdTipoTarea == val) return;
 
         var nuevaTarea = tareasList?.FirstOrDefault(t => t.IdTarea == val);
-        if (nuevaTarea is not null && !PuedeSeleccionarTarea(nuevaTarea))
-        {
-            errorMessage = "No se puede seleccionar esta tarea porque incluye una retirada y la obra no tiene contenedores asignados.";
-            return;
-        }
-
         var seAfectaEntrega1 = !string.IsNullOrWhiteSpace(solicitud.CodigoEntrega) && nuevaTarea?.Entrega1 != true;
         var seAfectaEntrega2 = !string.IsNullOrWhiteSpace(solicitud.CodigoAmbosEntrega) && nuevaTarea?.Entrega2 != true;
+        var seAfectaEntrega3 = nuevaTarea?.Entrega3 != true && !string.IsNullOrWhiteSpace(solicitud.Codigo3Entrega);
+        var seAfectaEntrega4 = nuevaTarea?.Entrega4 != true && !string.IsNullOrWhiteSpace(solicitud.Codigo4Entrega);
         var seAfectaRecogida1 = !string.IsNullOrWhiteSpace(solicitud.CodigoRecogida) && nuevaTarea?.Recoger1 != true;
         var seAfectaRecogida2 = !string.IsNullOrWhiteSpace(solicitud.CodigoAmbosRecogida) && nuevaTarea?.Recoger2 != true;
 
-        if (seAfectaEntrega1 || seAfectaEntrega2 || seAfectaRecogida1 || seAfectaRecogida2)
+        if (seAfectaEntrega1 || seAfectaEntrega2 || seAfectaEntrega3 || seAfectaEntrega4 || seAfectaRecogida1 || seAfectaRecogida2)
         {
             tareaAnterior = solicitud.IdTipoTarea;
             codigoEntregaPrevio = solicitud.CodigoEntrega;
@@ -3661,6 +4037,8 @@ private List<TarifaSolicitudOpcion> tarifasOpciones = [];
             tipoTareaPendiente = val;
             entrega1Afectada = seAfectaEntrega1;
             entrega2Afectada = seAfectaEntrega2;
+            entrega3Afectada = seAfectaEntrega3;
+            entrega4Afectada = seAfectaEntrega4;
             recogida1Afectada = seAfectaRecogida1;
             recogida2Afectada = seAfectaRecogida2;
             confirmacionCambioTareaVisible = true;
@@ -3713,13 +4091,16 @@ private List<TarifaSolicitudOpcion> tarifasOpciones = [];
         var tarea = tareasList?.FirstOrDefault(t => t.IdTarea == tipoTarea);
 
         if (tarea?.Entrega1 != true)
-            solicitud.CodigoEntrega = null;
+            CambiarEntrega(1, null);
 
         if (tarea?.Recoger1 != true)
             solicitud.CodigoRecogida = null;
 
         if (tarea?.Entrega2 != true)
-            solicitud.CodigoAmbosEntrega = null;
+            CambiarEntrega(2, null);
+
+        if (tarea?.Entrega3 != true) CambiarEntrega(3, null);
+        if (tarea?.Entrega4 != true) CambiarEntrega(4, null);
 
         if (tarea?.Recoger2 != true)
             solicitud.CodigoAmbosRecogida = null;
@@ -3737,6 +4118,7 @@ private List<TarifaSolicitudOpcion> tarifasOpciones = [];
         codigoAmbosRecogidaPrevio = null;
         entrega1Afectada = false;
         entrega2Afectada = false;
+        entrega3Afectada = false; entrega4Afectada = false;
         recogida1Afectada = false;
         recogida2Afectada = false;
     }
@@ -3789,6 +4171,54 @@ private List<TarifaSolicitudOpcion> tarifasOpciones = [];
                 || o.Cargo.Descripcion.Contains("conductor", StringComparison.OrdinalIgnoreCase);
         }
         return false;
+    }
+
+    private bool EsSolicitudNueva => !Id.HasValue || Duplicate == true || solicitud?.IdSolicitud == 0;
+    private int? conductorPropuestoId;
+    private string? mensajeConductorPropuesto;
+    private int versionPropuesta;
+    private async Task CambiarFechaYProponerConductorAsync(DateTime? fecha)
+    {
+        OnFechaPlanificacionChanged(fecha);
+        await ProponerConductorAsync();
+    }
+    private async Task ProponerConductorAsync()
+    {
+        var version = ++versionPropuesta;
+        conductorPropuestoId = null; mensajeConductorPropuesto = null;
+        if (!EsSolicitudNueva || solicitud is null || solicitud.IdCliente <= 0) return;
+        if (!solicitud.Latitud.HasValue || !solicitud.Longitud.HasValue) { mensajeConductorPropuesto = "No se puede proponer conductor: faltan coordenadas de la obra."; return; }
+        if (!solicitud.FechaTarea.HasValue) { mensajeConductorPropuesto = "Seleccione la fecha prevista para proponer un conductor."; return; }
+        var fecha = solicitud.FechaTarea.Value.Date;
+        var lat = (double)solicitud.Latitud.Value; var lon = (double)solicitud.Longitud.Value;
+        var disponibles = GetOperariosDisponibles().Where(o => EsConductor(o) && o.Activo != false && !string.Equals(o.EstadoLaboral, "Inactivo", StringComparison.OrdinalIgnoreCase)).ToList();
+        try
+        {
+            var servicios = await Http.GetFromJsonAsync<List<Solicitud>>("api/solicitudes") ?? [];
+            if (version != versionPropuesta) return;
+            var ids = disponibles.Select(o => o.IdOperario).ToHashSet();
+            var cercano = servicios.Where(s => s.IdConductor.HasValue && ids.Contains(s.IdConductor.Value) && s.FechaTarea?.Date == fecha && !s.FechaAnulacion.HasValue && !EsEstadoAnulado(s.Estado) && !EsEstadoFinalizado(s.Estado) && (s.Latitud ?? s.LatitudObra).HasValue && (s.Longitud ?? s.LongitudObra).HasValue)
+                .Select(s => new { Id = s.IdConductor!.Value, Km = DistanciaPropuestaKm(lat, lon, (double)(s.Latitud ?? s.LatitudObra)!.Value, (double)(s.Longitud ?? s.LongitudObra)!.Value) }).OrderBy(s => s.Km).ThenBy(s => s.Id).FirstOrDefault();
+            if (cercano is not null)
+            {
+                conductorPropuestoId = cercano.Id;
+                mensajeConductorPropuesto = $"Propuesto: {disponibles.First(o => o.IdOperario == cercano.Id).Nombre} · servicio cercano.";
+                return;
+            }
+            var porPlanta = disponibles.Where(o => o.IdPlanta.HasValue).Select(o => new { Operario = o, Planta = plantas?.FirstOrDefault(p => p.IdPlanta == o.IdPlanta) }).Where(x => x.Planta?.Latitud.HasValue == true && x.Planta.Longitud.HasValue).Select(x => new { x.Operario, Km = DistanciaPropuestaKm(lat, lon, (double)x.Planta!.Latitud!.Value, (double)x.Planta.Longitud!.Value) }).OrderBy(x => x.Km).ThenBy(x => x.Operario.IdOperario).FirstOrDefault();
+            if (porPlanta is null) { mensajeConductorPropuesto = "No hay servicios ni plantas con coordenadas para proponer un conductor."; return; }
+            conductorPropuestoId = porPlanta.Operario.IdOperario;
+            mensajeConductorPropuesto = $"Propuesto: {porPlanta.Operario.Nombre} · planta cercana.";
+        }
+        catch (Exception) { if (version == versionPropuesta) mensajeConductorPropuesto = "No se han podido consultar los servicios para proponer un conductor."; }
+    }
+    private void AceptarConductorPropuesto() { if (conductorPropuestoId.HasValue) OnConductorChanged(conductorPropuestoId); }
+    private static double DistanciaPropuestaKm(double lat1, double lon1, double lat2, double lon2)
+    {
+        const double radian = Math.PI / 180;
+        var dlat = (lat2 - lat1) * radian; var dlon = (lon2 - lon1) * radian;
+        var a = Math.Pow(Math.Sin(dlat / 2), 2) + Math.Cos(lat1 * radian) * Math.Cos(lat2 * radian) * Math.Pow(Math.Sin(dlon / 2), 2);
+        return 12742 * Math.Asin(Math.Sqrt(Math.Min(1, a)));
     }
 
     private void OnConductorChanged(int? idConductor)
@@ -3954,6 +4384,11 @@ private List<TarifaSolicitudOpcion> tarifasOpciones = [];
     private bool emitiendoDeCaOficina;
     private string? qrDeCaOficinaImagenSrc;
     private string? urlDescargaDeCaOficina;
+    private string UrlPdfDeCa => solicitud is null || string.IsNullOrWhiteSpace(solicitud.GuidDeCa)
+        ? string.Empty
+        : !string.IsNullOrWhiteSpace(urlDescargaDeCaOficina)
+            ? urlDescargaDeCaOficina
+            : new Uri(Http.BaseAddress!, $"api/deca/publico/descarga/{Uri.EscapeDataString(solicitud.GuidDeCa)}").AbsoluteUri;
 
     private async Task AbrirModalDeCaOficinaAsync()
     {
@@ -3987,7 +4422,7 @@ private List<TarifaSolicitudOpcion> tarifasOpciones = [];
         try
         {
             var tareaSel = TareasDisponibles?.FirstOrDefault(t => t.IdTarea == solicitud.IdTipoTarea);
-            var tipo = (tareaSel != null && (tareaSel.Entrega1 || tareaSel.Entrega2)) ? "ENTREGA" : "RETIRADA";
+            var tipo = (tareaSel != null && (tareaSel.Entrega1 || tareaSel.Entrega2 || tareaSel.Entrega3 || tareaSel.Entrega4)) ? "ENTREGA" : "RETIRADA";
             var resp = await Http.PostAsync($"api/deca/solicitud/{solicitud.IdSolicitud}/emitir?tipo={tipo}", null);
             if (resp.IsSuccessStatusCode)
             {

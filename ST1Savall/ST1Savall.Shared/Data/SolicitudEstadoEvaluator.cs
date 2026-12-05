@@ -61,6 +61,7 @@ public static class SolicitudEstadoEvaluator
         if (EsEstadoValido(solicitud.Estado, validEstadoIds) &&
             ((idFinalizado.HasValue && solicitud.Estado == idFinalizado.Value) ||
              (idIniciado.HasValue && solicitud.Estado == idIniciado.Value) ||
+             (listaEstados != null && listaEstados.Any(e => e.IdEstado == solicitud.Estado && (e.EstadoServicio == EstadoServicio.RutaPlanta || e.EstadoServicio == EstadoServicio.ObraTerminadaPendientePlanta))) ||
              (listaEstados != null && listaEstados.Any(e => e.IdEstado == solicitud.Estado && 
                 (e.Descripcion.Contains("finalizado", StringComparison.OrdinalIgnoreCase) || 
                  e.Descripcion.Contains("iniciado", StringComparison.OrdinalIgnoreCase))))))
@@ -105,7 +106,7 @@ public static class SolicitudEstadoEvaluator
         {
             foreach (var palabra in palabrasClave)
             {
-                var encontrado = estados.FirstOrDefault(e => e.Descripcion.Contains(palabra, StringComparison.OrdinalIgnoreCase));
+                var encontrado = estados.FirstOrDefault(e => e.EstadoServicio != EstadoServicio.ObraTerminadaPendientePlanta && e.Descripcion.Contains(palabra, StringComparison.OrdinalIgnoreCase));
                 if (encontrado != null && EsEstadoValido(encontrado.IdEstado, validEstadoIds))
                     return encontrado.IdEstado;
             }

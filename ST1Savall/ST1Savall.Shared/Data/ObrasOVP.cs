@@ -27,4 +27,8 @@ public class ObrasOVP
     [MaxLength(255)]
     [Column(TypeName = "varchar(255)")]
     public string? PathOVP { get; set; }
+
+    [NotMapped]
+    public string DescripcionLicencia =>
+        $"{(string.IsNullOrWhiteSpace(NumLicenciaOVP) ? "Sin número" : NumLicenciaOVP.Trim())} · {FechaInicioOVP?.ToString("dd/MM/yyyy") ?? "Sin inicio"} - {FechaFinOVP?.ToString("dd/MM/yyyy") ?? "Sin fin"}";
 }

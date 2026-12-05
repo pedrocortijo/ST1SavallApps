@@ -52,7 +52,17 @@ public sealed class GeneracionAlbaranServicioService(
             if (articulo is null)
                 return ResultadoGeneracionAlbaran.Fallido($"No existe el artículo Sage '{articuloCodigo}'.");
 
-
+            var numeroPlanta = solicitud.AlbaranPlanta?.Trim();
+            if (!string.IsNullOrEmpty(numeroPlanta))
+            {
+                var existente = await sage.CamposAdicionalesDocumentosVenta.AsNoTracking()
+                    .Where(c => c.FICHERO == FicheroCamposAdicionalesAlbaranVenta
+                        && c.CAMPO == "002" && c.VALOR.Trim() == numeroPlanta)
+                    .Select(c => new { c.EMPRESA, c.LETRA, c.NUMERO })
+                    .FirstOrDefaultAsync();
+                if (existente is not null)
+                    return ResultadoGeneracionAlbaran.Fallido($"El albarán de planta {numeroPlanta} ya está registrado en el albarán Sage {existente.EMPRESA.Trim()}/{existente.LETRA.Trim()}/{existente.NUMERO.Trim()}. No se ha generado otro albarán.");
+            }
 
             var errorTarifa = await AsegurarTarifaSageAsync(solicitud.TarifaAplicada ?? obra.Tarifa);
             if (errorTarifa is not null)
@@ -121,9 +131,12 @@ public sealed class GeneracionAlbaranServicioService(
 
             await AplicarPrecioObraAsync(datos, solicitud.TarifaAplicada ?? obra.Tarifa);
             var calculoFiscal = await CalcularFiscalAsync(datos, cliente);
-            var saldo = await controlEntregas.ObtenerSaldoDisponibleAsync(datos.Obra, parametros.UsuarioAlbaranes);
-            if (saldo - calculoFiscal.TotalDocumento <= 0)
-                return ResultadoGeneracionAlbaran.Fallido($"Saldo insuficiente para la obra {datos.Obra}. Disponible: {saldo:n2} €; el albarán dejaría un saldo de {saldo - calculoFiscal.TotalDocumento:n2} €. Revise las entregas o bloquee la obra.");
+            if (string.Equals(obra.Fpag?.Trim(), "09", StringComparison.OrdinalIgnoreCase))
+            {
+                var saldo = await controlEntregas.ObtenerSaldoDisponibleAsync(datos.Obra, parametros.UsuarioAlbaranes);
+                if (saldo - calculoFiscal.TotalDocumento <= 0)
+                    return ResultadoGeneracionAlbaran.Fallido($"Saldo insuficiente para la obra {datos.Obra}. Disponible: {saldo:n2} €; el albarán dejaría un saldo de {saldo - calculoFiscal.TotalDocumento:n2} €. Revise las entregas o bloquee la obra.");
+            }
             await using var transaccion = await sage.Database.BeginTransactionAsync();
             var yaExiste = await sage.AlbaranesVenta.AsNoTracking().AnyAsync(a =>
                 a.EMPRESA.Trim() == empresa && a.LETRA.Trim() == serie && a.NUMERO.Trim() == numero);
@@ -390,7 +403,7 @@ public sealed class GeneracionAlbaranServicioService(
 
         var tarifaSage = await sage.Tarifas
             .FirstOrDefaultAsync(t => t.Codigo.Trim() == codigo);
-        var nombreTarifa = tarifaApp.Nombre.Trim();
+        var nombreTarifa = tarifaApp.NombreSage;
         if (tarifaSage is null)
         {
             sage.Tarifas.Add(new TarifaSage50

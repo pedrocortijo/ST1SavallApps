@@ -19,6 +19,16 @@ public class ArticuloSage50
     [StringLength(5)]
     public string Familia { get; set; } = string.Empty;
 
+    [Column("ABREV")]
+    public string? Abrev { get; set; }
+
+    [Column("UBICACION")]
+    public string? Ubicacion { get; set; }
+
     [NotMapped]
     public string Descripcion => $"{Codigo.Trim()} - {Nombre.Trim()}";
+
+    [NotMapped]
+    public string DescripcionResiduo => !string.IsNullOrWhiteSpace(Ubicacion) ? Ubicacion.Trim()
+        : !string.IsNullOrWhiteSpace(Nombre) ? Nombre.Trim() : Codigo.Trim();
 }

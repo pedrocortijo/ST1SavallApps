@@ -40,6 +40,7 @@ namespace ST1Savall
                 BaseAddress = ApiEndpointHandler.PlaceholderUri
             });
             builder.Services.AddScoped<IAuthService, DesktopAuthService>();
+            builder.Services.AddScoped<IApplicationVersionService, ApplicationVersionService>();
             builder.Services.AddScoped<ST1Savall.Shared.Services.ObrasMntoGridState>();
             builder.Services.AddScoped<ST1Savall.Shared.Services.SolicitudesGridState>();
             builder.Services.AddScoped<ST1Savall.Shared.Services.HomeGridState>();

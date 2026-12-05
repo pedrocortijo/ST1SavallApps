@@ -1,6 +1,7 @@
 #sidebar {
-    min-width: 15rem;
-    max-width: 15rem;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
     transition: transform 0.1s ease-out;
     height: 100%;
     max-height: 100%;
@@ -122,7 +123,10 @@
     background-image: url("/_content/ST1Savall.Shared/images/weather.svg");
 }
 
-@media (max-width: 768px) {
+/* En tablets Android en horizontal la vista supera 768 px y el encabezado
+   oculta las acciones de sesión. Mantenerlas visibles dentro del panel de
+   navegación para que siempre exista una forma de cerrar sesión. */
+@media (hover: none) and (max-width: 1366px) {
     .mobile-account-actions {
         display: flex;
         flex-direction: column;

@@ -7,6 +7,8 @@
 
 <PageTitle>Gestión de Plantas</PageTitle>
 
+<SelectorDireccionSimilar @ref="selectorDireccion" />
+
 <div class="container-fluid py-0">
     <div class="d-flex justify-content-between align-items-center mb-4">
         <div>
@@ -91,6 +93,7 @@
                         <DxGridDataColumn FieldName="Poblacion" Caption="Población" Width="20%" />
                         <DxGridDataColumn FieldName="CodigoPostal" Caption="C.P." Width="80px" />
                         <DxGridDataColumn FieldName="Nima" Caption="NIMA" Width="150px" />
+                        <DxGridDataColumn FieldName="Cif" Caption="CIF" Width="150px" />
                         <DxGridDataColumn FieldName="Autorizacion" Caption="Autorización" Width="150px" />
                     </Columns>
                     <EditFormTemplate Context="EditFormContext">
@@ -110,11 +113,17 @@
                             <DxFormLayoutItem Caption="Código Postal" ColSpanMd="4">
                                 <DxTextBox @bind-Text="@planta.CodigoPostal" MaxLength="5" />
                             </DxFormLayoutItem>
+                            <DxFormLayoutItem Caption="CIF" ColSpanMd="6">
+                                <DxTextBox @bind-Text="@planta.Cif" MaxLength="20" />
+                            </DxFormLayoutItem>
                             <DxFormLayoutItem Caption="NIMA" ColSpanMd="6">
                                 <DxTextBox @bind-Text="@planta.Nima" MaxLength="15" />
                             </DxFormLayoutItem>
                             <DxFormLayoutItem Caption="Autorización" ColSpanMd="6">
                                 <DxTextBox @bind-Text="@planta.Autorizacion" MaxLength="30" />
+                            </DxFormLayoutItem>
+                            <DxFormLayoutItem Caption="Firma de la planta" ColSpanMd="12">
+                                <FirmaConfiguracionEditor @bind-Value="planta.PathFirma" />
                             </DxFormLayoutItem>
                             <DxFormLayoutItem Caption="Latitud" ColSpanMd="3">
                                 <DxSpinEdit @bind-Value="@planta.Latitud" DecimalPlaces="6" ShowSpinButtons="false" MinValue="-90m" MaxValue="90m" Increment="0.000001m" />
@@ -142,6 +151,7 @@
 </div>
 
 @code {
+    private SelectorDireccionSimilar? selectorDireccion;
     [Parameter]
     [SupplyParameterFromQuery(Name = "edit")]
     public int? EditPlantId { get; set; }
@@ -395,38 +405,21 @@
         // Si no hay coordenadas, geocodificar desde el mapa (OpenStreetMap) para rellenar Latitud/Longitud
         if (!planta.Latitud.HasValue || !planta.Longitud.HasValue)
         {
+            if (string.IsNullOrWhiteSpace(planta.Direccion)) { errorMessage = "Indique la dirección de la planta para buscar sus coordenadas."; return; }
             try
             {
-                var searchQuery = (query + ", España").Replace("'", "\\'");
-                var jsScript = @"
-                    (async () => {
-                        try {
-                            const fullQuery = '" + searchQuery + @"';
-                            let res = await fetch('https://nominatim.openstreetmap.org/search?format=json&countrycodes=es&q=' + encodeURIComponent(fullQuery) + '&limit=1');
-                            if (res.ok) {
-                                let data = await res.json();
-                                if (data && data.length > 0) {
-                                    return { latitud: parseFloat(data[0].lat), longitud: parseFloat(data[0].lon) };
-                                }
-                            }
-                            // Fallback por partes si la consulta contiene texto adicional como nombre de empresa
-                            let parts = fullQuery.split(',').map(p => p.trim()).filter(Boolean);
-                            let fallbackQuery = parts.length > 1 ? parts.slice(-2).join(', ') : fullQuery;
-                            res = await fetch('https://nominatim.openstreetmap.org/search?format=json&countrycodes=es&q=' + encodeURIComponent(fallbackQuery) + '&limit=1');
-                            if (res.ok) {
-                                let data = await res.json();
-                                if (data && data.length > 0) {
-                                    return { latitud: parseFloat(data[0].lat), longitud: parseFloat(data[0].lon) };
-                                }
-                            }
-                        } catch (e) {}
-                        return null;
-                    })()
-                ";
-                var geocodeResult = await JSRuntime.InvokeAsync<GeocodeResult>("eval", jsScript);
+                var geocodeResult = await selectorDireccion!.BuscarAsync(query, planta.Direccion, preguntar: true);
+                if (geocodeResult is null || !geocodeResult.Encontrada) { errorMessage = geocodeResult?.Mensaje(query) ?? "No se pudo consultar la dirección. No se han asignado coordenadas."; return; }
 
                 if (geocodeResult != null)
                 {
+                    if (geocodeResult.ActualizarDireccion && geocodeResult.Seleccion is { } seleccion)
+                    {
+                        if (!string.IsNullOrWhiteSpace(seleccion.Direccion)) planta.Direccion = seleccion.Direccion.Length > 100 ? seleccion.Direccion[..100] : seleccion.Direccion;
+                        if (!string.IsNullOrWhiteSpace(seleccion.Poblacion)) planta.Poblacion = seleccion.Poblacion.Length > 100 ? seleccion.Poblacion[..100] : seleccion.Poblacion;
+                        if (!string.IsNullOrWhiteSpace(seleccion.CodigoPostal) && seleccion.CodigoPostal.Length <= 5) planta.CodigoPostal = seleccion.CodigoPostal;
+                        query = ST1Savall.MapHelper.BuildNormalizedQuery(planta.Direccion, planta.Poblacion, null, planta.CodigoPostal);
+                    }
                     planta.Latitud = (decimal)geocodeResult.Latitud;
                     planta.Longitud = (decimal)geocodeResult.Longitud;
                     if (planta.IdPlanta > 0)
@@ -443,7 +436,7 @@
             }
             catch
             {
-                // Si falla la geocodificación, continuar al mapa
+                errorMessage = "No se pudo consultar la dirección. No se han asignado coordenadas."; return;
             }
         }
 

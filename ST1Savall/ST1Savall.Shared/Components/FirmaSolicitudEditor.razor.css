@@ -1,7 +1,10 @@
 .firma-resumen { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 2.1fr); gap: 12px; align-items: stretch; }
+.firma-resumen.firma-resumen-datos-anchos { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .firma-resumen-trazo { min-width: 0; display: flex; flex-direction: column; }
 .firma-resumen-datos { min-width: 0; display: flex; flex-direction: column; gap: 12px; }
 .firma-vista { display: block; width: 100%; height: 150px; object-fit: contain; flex: 1 1 auto; min-height: 100px; }
+.firma-vacia { width: 100%; flex: 1 1 auto; min-height: 150px; }
+.firma-aviso { grid-column: 1 / -1; }
 .firma-resumen-acciones { display: flex; align-items: center; gap: 10px; margin-top: 8px; min-height: 42px; }
 .firma-dialogo { width: min(900px, 96vw); max-width: 96vw; max-height: 94dvh; overflow: auto; padding: 24px; color: var(--bs-body-color); background: var(--bs-body-bg); }
 .firma-dialogo::backdrop { background: rgba(0, 0, 0, .65); }

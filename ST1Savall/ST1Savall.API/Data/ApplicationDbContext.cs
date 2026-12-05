@@ -17,13 +17,17 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<ContenedorTipo> ContenedoresTipos { get; set; } = null!;
     public DbSet<Contenedor> Contenedores { get; set; } = null!;
     public DbSet<Solicitud> Solicitudes { get; set; } = null!;
+    public DbSet<FirmanteObra> FirmantesObra { get; set; } = null!;
     public DbSet<DocumentoDeCa> DocumentosDeCa { get; set; } = null!;
+    public DbSet<DocumentoDi> DocumentosDi { get; set; } = null!;
     public DbSet<EstadoSolicitud> EstadosSolicitud { get; set; } = null!;
     public DbSet<Prioridad> Prioridades { get; set; } = null!;
     public DbSet<Tarea> Tareas { get; set; } = null!;
     public DbSet<TareaRelacion> TareasRelaciones { get; set; } = null!;
     public DbSet<Planta> Plantas { get; set; } = null!;
     public DbSet<Parametro> Parametros { get; set; } = null!;
+    public DbSet<SageEmpresaConexion> SageEmpresasConexion { get; set; } = null!;
+    public DbSet<SageSqlInstanciaConfiguracion> SageSqlInstancias { get; set; } = null!;
     public DbSet<PrecioEspecialCabecera> PreciosEspecialesCabeceras { get; set; } = null!;
     public DbSet<PrecioEspecialDetalle> PreciosEspecialesDetalles { get; set; } = null!;
     public DbSet<RutaCache> RutasCache { get; set; } = null!;
@@ -31,8 +35,10 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<Motivo> Motivos { get; set; } = null!;
     public DbSet<SolicitudFoto> SolicitudFotos { get; set; } = null!;
     public DbSet<SolicitudTiquePesaje> SolicitudTiquesPesaje { get; set; } = null!;
+    public DbSet<ArticuloTique> ArticulosTique { get; set; } = null!;
     public DbSet<TarifaCabecera> TarifasCabeceras { get; set; } = null!;
     public DbSet<TarifaLinea> TarifasLineas { get; set; } = null!;
+    public DbSet<ObrasAux> ObrasAux { get; set; } = null!;
     public DbSet<HorarioObra> HorariosObra { get; set; } = null!;
     public DbSet<PeriodicidadObra> PeriodicidadesObra { get; set; } = null!;
     public DbSet<PeriodicidadObraEjecucion> PeriodicidadesObraEjecuciones { get; set; } = null!;
@@ -43,6 +49,12 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
+        builder.Entity<FirmanteObra>().HasIndex(x => new { x.IdObra, x.NombreNormalizado }).IsUnique();
+        builder.Entity<Tarea>().Property(t => t.NoSavall).HasDefaultValue(false);
+
+        builder.Entity<ObrasAux>().HasIndex(x => x.Codigo).IsUnique();
+        builder.Entity<DocumentoDi>().HasIndex(x => x.IdSolicitud).IsUnique();
+        builder.Entity<DocumentoDi>().HasIndex(x => x.Numero).IsUnique();
 
         // Configure TareaRelacion composite key and relationships
         builder.Entity<TareaRelacion>()

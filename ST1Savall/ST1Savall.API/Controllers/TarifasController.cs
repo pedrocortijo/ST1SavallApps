@@ -7,7 +7,7 @@ namespace ST1Savall.API.Controllers;
 
 [ApiController]
 [Route("api/tarifas")]
-public class TarifasController(ApplicationDbContext context) : ControllerBase
+public class TarifasController(ApplicationDbContext context, SageGestionDbContext sage) : ControllerBase
 {
     [HttpGet]
     public async Task<ActionResult<IEnumerable<TarifaCabecera>>> Get() =>
@@ -18,7 +18,10 @@ public class TarifasController(ApplicationDbContext context) : ControllerBase
     {
         var error = Validar(tarifa); if (error is not null) return BadRequest(new { message = error });
         if (await context.TarifasCabeceras.AnyAsync(t => t.Codigo == tarifa.Codigo)) return Conflict(new { message = "Ya existe una tarifa con ese código." });
+        await using var transaccion = await context.Database.BeginTransactionAsync();
         PrepararLineas(tarifa); context.TarifasCabeceras.Add(tarifa); await context.SaveChangesAsync();
+        await SincronizarSageAsync(tarifa);
+        await transaccion.CommitAsync();
         return CreatedAtAction(nameof(Get), tarifa);
     }
 
@@ -33,14 +36,39 @@ public class TarifasController(ApplicationDbContext context) : ControllerBase
         context.TarifasLineas.RemoveRange(actual.Lineas);
         actual.Lineas = datos.Lineas;
         PrepararLineas(actual);
-        await context.SaveChangesAsync(); return NoContent();
+        await using var transaccion = await context.Database.BeginTransactionAsync();
+        await context.SaveChangesAsync();
+        await SincronizarSageAsync(actual);
+        await transaccion.CommitAsync();
+        return NoContent();
     }
 
     [HttpDelete("{codigo}")]
     public async Task<IActionResult> Delete(string codigo)
     {
         var tarifa = await context.TarifasCabeceras.Include(t => t.Lineas).FirstOrDefaultAsync(t => t.Codigo == codigo.Trim());
-        if (tarifa is null) return NotFound(); context.TarifasCabeceras.Remove(tarifa); await context.SaveChangesAsync(); return NoContent();
+        if (tarifa is null) return NotFound();
+        await using var transaccion = await context.Database.BeginTransactionAsync();
+        context.TarifasCabeceras.Remove(tarifa); await context.SaveChangesAsync();
+        var tarifaSage = await sage.Tarifas.FirstOrDefaultAsync(t => t.Codigo.Trim() == tarifa.Codigo.Trim());
+        if (tarifaSage is not null) { sage.Tarifas.Remove(tarifaSage); await sage.SaveChangesAsync(); }
+        await transaccion.CommitAsync();
+        return NoContent();
+    }
+
+    private async Task SincronizarSageAsync(TarifaCabecera tarifa)
+    {
+        var codigo = tarifa.Codigo.Trim();
+        var tarifaSage = await sage.Tarifas.FirstOrDefaultAsync(t => t.Codigo.Trim() == codigo);
+        if (tarifaSage is null)
+        {
+            sage.Tarifas.Add(new TarifaSage50 { Codigo = codigo, Nombre = tarifa.NombreSage });
+        }
+        else
+        {
+            tarifaSage.Nombre = tarifa.NombreSage;
+        }
+        await sage.SaveChangesAsync();
     }
 
     private static void PrepararLineas(TarifaCabecera tarifa)
@@ -53,6 +81,7 @@ public class TarifasController(ApplicationDbContext context) : ControllerBase
         if (tarifa.Codigo.Length is < 1 or > 2) return "El código de tarifa debe tener uno o dos caracteres.";
         if (string.IsNullOrWhiteSpace(tarifa.Nombre) || tarifa.Nombre.Length > 30) return "Debe indicar un nombre de hasta 30 caracteres.";
         if (tarifa.Zona.Length > 4) return "La zona no puede superar cuatro caracteres.";
+        if (tarifa.NombreSage.Length > 30) return "El nombre y la zona de la tarifa no pueden superar juntos los 30 caracteres de Sage.";
         if (tarifa.Hasta < tarifa.Desde) return "La fecha hasta no puede ser anterior a la fecha desde.";
         if (tarifa.Lineas.Any(l => string.IsNullOrWhiteSpace(l.Articulo) || l.Articulo.Trim().Length > 8)) return "Cada línea debe indicar un artículo de hasta 8 caracteres.";
         if (tarifa.Lineas.Any(l => l.Precio < 0)) return "El precio no puede ser negativo.";

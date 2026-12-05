@@ -20,6 +20,14 @@
         color: #f8f9fa;
         border-color: #8b8a9a !important;
     }
+
+    .detalle-foto-miniatura { display: block; width: 100%; padding: 0; border: 0; background: transparent; cursor: zoom-in; }
+    .detalle-foto-miniatura img { display: block; width: 100%; }
+    .detalle-visor-foto { position: fixed; inset: 0; z-index: 2000; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(0, 0, 0, .78); }
+    .detalle-visor-contenido { position: relative; max-width: min(100%, 1100px); max-height: 100%; }
+    .detalle-visor-foto img { display: block; max-width: 100%; max-height: calc(100vh - 40px); border-radius: 8px; }
+    .detalle-visor-cerrar { position: absolute; top: 8px; right: 8px; min-width: 40px; min-height: 40px; }
+    .detalle-visor-cargando { color: #fff; text-align: center; }
 </style>
 
 <div class="container-fluid py-0 detalle-servicio">
@@ -33,138 +41,336 @@
     else if (solicitud is not null) {
         <div class="card shadow-sm border-0">
             <div class="card-body p-3 p-md-4">
-                <DxFormLayout CaptionPosition="CaptionPosition.Vertical">
-                    <DxFormLayoutItem Caption="Nº Solicitud" ColSpanXs="6" ColSpanSm="6" ColSpanMd="2">
-                        <DxSpinEdit Value="@solicitud.IdSolicitud" Enabled="false" />
-                    </DxFormLayoutItem>
-                    <DxFormLayoutItem Caption="Fecha Solicitud" ColSpanXs="6" ColSpanSm="6" ColSpanMd="2">
-                        <DxDateEdit Date="@solicitud.FechaSolicitud" Enabled="false" />
-                    </DxFormLayoutItem>
-                    <DxFormLayoutItem Caption="Obra" ColSpanXs="6" ColSpanSm="6" ColSpanMd="4">
-                        <DxTextBox Text="@solicitud.NombreObra" Enabled="false" />
-                    </DxFormLayoutItem>
-                    <DxFormLayoutItem Caption="Albarán planta" ColSpanXs="6" ColSpanSm="6" ColSpanMd="4">
-                        <DxTextBox Text="@solicitud.AlbaranPlanta" Enabled="false" />
-                    </DxFormLayoutItem>
-                    <DxFormLayoutItem Caption="Kg albarán" ColSpanXs="6" ColSpanSm="6" ColSpanMd="2">
-                        <DxSpinEdit Value="@solicitud.KgAlbaran" Enabled="false" />
-                    </DxFormLayoutItem>
-                    <DxFormLayoutItem Caption="Hora pesaje" ColSpanXs="6" ColSpanSm="6" ColSpanMd="2">
-                        <DxTimeEdit Time="@solicitud.HoraPesaje" DisplayFormat="HH:mm" Format="HH:mm" Enabled="false" />
+                <DxFormLayout CssClass="w-100" CaptionPosition="CaptionPosition.Vertical">
+                    <DxFormLayoutItem ColSpanMd="12">
+                        <Template>
+                            <section>
+                                <h3 class="h6 fw-bold text-primary border-bottom pb-2 mb-3">Obra / Cliente</h3>
+                                <div class="row g-3">
+                                    <div class="col-md-2 col-sm-6"><label class="form-label">Nº Solicitud</label><DxSpinEdit Value="@solicitud.IdSolicitud" ShowSpinButtons="false" Enabled="false" CssClass="w-100" /></div>
+                                    <div class="col-md-2 col-sm-6"><label class="form-label">Fecha Solicitud</label><DxDateEdit Date="@solicitud.FechaSolicitud" Enabled="false" CssClass="w-100" /></div>
+                                    <div class="col-md-6 col-sm-8"><label class="form-label">Obra</label><DxTextBox Text="@solicitud.NombreObra" Enabled="false" CssClass="w-100" /></div>
+                                    <div class="col-md-2 col-sm-4"><label class="form-label">Servicio sin obra</label><DxCheckBox Checked="@(solicitud.IdCliente <= 0)" Enabled="false" LabelPosition="LabelPosition.Right">Datos manuales</DxCheckBox></div>
+                                </div>
+                                <div class="small p-3 mt-3 rounded border bg-light">
+                                    <div class="row g-3">
+                                        <div class="col-md-8"><label class="form-label small mb-1">Nombre obra o servicio</label><DxTextBox Text="@solicitud.NombreObra" Enabled="false" CssClass="w-100" /></div>
+                                        <div class="col-md-4"><label class="form-label small mb-1">Cliente</label><DxTextBox Text="@solicitud.NombreCliente" Enabled="false" CssClass="w-100" /></div>
+                                        <div class="col-md-8"><label class="form-label small mb-1">Dirección</label><DxTextBox Text="@solicitud.DireccionCliente" Enabled="false" CssClass="w-100" /></div>
+                                        <div class="col-md-4"><label class="form-label small mb-1">Población</label><DxTextBox Text="@solicitud.PoblacionCliente" Enabled="false" CssClass="w-100" /></div>
+                                        <div class="col-md-4"><label class="form-label small mb-1">Encargado</label><DxTextBox Text="@solicitud.Encargado" Enabled="false" CssClass="w-100" /></div>
+                                        <div class="col-md-4"><label class="form-label small mb-1">Teléfono</label><DxTextBox Text="@solicitud.TelefonoCliente" Enabled="false" CssClass="w-100" /></div>
+                                        <div class="col-md-4"><label class="form-label small mb-1">Móvil</label><DxTextBox Text="@solicitud.Movil" Enabled="false" CssClass="w-100" /></div>
+                                        <div class="col-12"><label class="form-label small mb-1">Tarifa aplicada</label><DxTextBox Text="@solicitud.TarifaAplicada" Enabled="false" CssClass="w-100" /></div>
+                                    </div>
+                                </div>
+                            </section>
+                        </Template>
                     </DxFormLayoutItem>
 
-                    <DxFormLayoutItem ColSpanXs="12" ColSpanSm="12" ColSpanMd="12">
+                    <DxFormLayoutItem ColSpanMd="12" BeginRow="true">
                         <Template>
-                            <div class="small p-3 rounded border bg-light">
-                                <div class="row g-2">
-                                    <div class="col-6 col-md-6"><b>Obra:</b> @solicitud.NombreObra</div>
-                                    <div class="col-6 col-md-6"><b>Cliente:</b> @solicitud.NombreCliente</div>
-                                    <div class="col-12 col-md-8"><b>Dirección:</b> @solicitud.DireccionCliente, @solicitud.PoblacionCliente</div>
-                                    <div class="col-12 col-md-4"><b>Teléfono:</b> @solicitud.TelefonoCliente</div>
+                            <section class="mt-3">
+                                <h3 class="h6 fw-bold text-primary border-bottom pb-2 mb-3">Datos del Servicio</h3>
+                                <div class="row g-3">
+                                    <div class="col-md-3 col-sm-6"><label class="form-label">Tipo de tarea</label><DxTextBox Text="@tarea" Enabled="false" CssClass="w-100" /></div>
+                                    <div class="col-md-3 col-sm-6"><label class="form-label">Conductor</label><DxTextBox Text="@conductor" Enabled="false" CssClass="w-100" /></div>
+                                    <div class="col-md-2 col-sm-4"><label class="form-label">Matrícula del camión</label><DxTextBox Text="@matriculaCamion" Enabled="false" CssClass="w-100" /></div>
+                                    <div class="col-md-2 col-sm-4"><label class="form-label">Prioridad</label><DxTextBox Text="@prioridad" Enabled="false" CssClass="w-100" /></div>
+                                    <div class="col-md-2 col-sm-4 d-flex align-items-end pb-1"><DxCheckBox Checked="@solicitud.Bloqueado" Enabled="false" LabelPosition="LabelPosition.Right">Bloqueado</DxCheckBox></div>
+                                    <div class="col-12">
+                                        <label class="form-label d-block text-center">Estado</label>
+                                        <div class="d-flex flex-wrap gap-2 align-items-center justify-content-center">
+                                            @foreach (var estadoDisponible in estadosDisponibles.OrderBy(ObtenerOrdenVisualEstado))
+                                            {
+                                                var seleccionado = solicitud.Estado == estadoDisponible.IdEstado;
+                                                var fondo = string.IsNullOrWhiteSpace(estadoDisponible.BgColor) ? "#f8f9fa" : estadoDisponible.BgColor;
+                                                var color = string.IsNullOrWhiteSpace(estadoDisponible.TextColor) ? "#000000" : estadoDisponible.TextColor;
+                                                <label class="d-flex align-items-center gap-2 px-3 py-2 rounded-3 border" style="background-color: @(seleccionado ? fondo : "transparent"); color: @(seleccionado ? color : "inherit"); border-color: @(seleccionado ? fondo : "var(--bs-border-color)") !important; font-weight: @(seleccionado ? "bold" : "normal");">
+                                                    <input type="radio" name="estadoServicio" checked="@seleccionado" disabled />
+                                                    @ObtenerEtiquetaVisualEstado(estadoDisponible)
+                                                </label>
+                                            }
+                                            @if (estadosDisponibles.Count == 0) { <DxTextBox Text="@estado" Enabled="false" CssClass="w-100" /> }
+                                        </div>
+                                    </div>
                                 </div>
+                            </section>
+                        </Template>
+                    </DxFormLayoutItem>
+
+                    <DxFormLayoutItem ColSpanMd="12" BeginRow="true">
+                        <Template>
+                            <section class="mt-3">
+                                <h3 class="h6 fw-bold text-primary border-bottom pb-2 mb-3">Planificación del servicio</h3>
+                                <div class="row g-3">
+                                    <div class="col-md-3 col-sm-6"><label class="form-label">Central - Origen</label><DxTextBox Text="@Planta(solicitud.IdPlantaOrigen)" Enabled="false" CssClass="w-100" /></div>
+                                    <div class="col-md-3 col-sm-6"><label class="form-label">Planta reciclaje</label><DxTextBox Text="@Planta(solicitud.IdPlantaDescarga)" Enabled="false" CssClass="w-100" /></div>
+                                    <div class="col-md-3 col-sm-6"><label class="form-label">Central - Regreso</label><DxTextBox Text="@Planta(solicitud.IdPlantaRegreso)" Enabled="false" CssClass="w-100" /></div>
+                                    <div class="col-md-3 col-sm-6"><label class="form-label">Tiempo (minutos)</label><DxSpinEdit Value="@solicitud.DuracionPlanificadaMinutos" Enabled="false" CssClass="w-100" /></div>
+                                    <div class="col-md-3 col-sm-6"><label class="form-label">Fecha prevista</label><DxDateEdit Date="@solicitud.FechaTarea" Format="dd/MM/yyyy" DisplayFormat="dd/MM/yyyy" Enabled="false" CssClass="w-100" /></div>
+                                    <div class="col-md-2 col-sm-3"><label class="form-label">Hora inicio</label><DxDateEdit Date="@solicitud.FechaHoraInicioPlanificada" TimeSectionVisible="true" Format="HH:mm" DisplayFormat="HH:mm" Enabled="false" CssClass="w-100" /></div>
+                                    <div class="col-md-2 col-sm-3"><label class="form-label">Hora final</label><DxDateEdit Date="@solicitud.FechaHoraFinPlanificada" TimeSectionVisible="true" Format="HH:mm" DisplayFormat="HH:mm" Enabled="false" CssClass="w-100" /></div>
+                                    <div class="col-md-2 col-sm-3 d-flex align-items-end"><DxButton Text="Asignar hora" IconCssClass="oi oi-clock" RenderStyle="ButtonRenderStyle.Secondary" Enabled="false" CssClass="w-100" /></div>
+                                    <div class="col-md-3 col-sm-6 d-flex align-items-end"><DxButton Text="Calcular ruta" IconCssClass="oi oi-map-marker" RenderStyle="ButtonRenderStyle.Secondary" Enabled="false" CssClass="w-100" /></div>
+                                    @if (solicitud.DistanciaTotalMetros.HasValue)
+                                    {
+                                        <div class="col-12 small pt-2 text-center" style="color: #f59e0b;">
+                                            <strong>@FormatKilometros(solicitud.DistanciaTotalMetros)</strong> · Origen→Obra: @solicitud.MinutosOrigenObra min
+                                            @if (solicitud.IdPlantaDescarga.HasValue) { <span> · Obra→Reciclaje: @solicitud.MinutosObraDescarga min · Reciclaje→Central: @solicitud.MinutosDescargaRegreso min</span> }
+                                            else { <span> · Obra→Central: @solicitud.MinutosDescargaRegreso min</span> }
+                                            @if (solicitud.DuracionOperacionMinutos.GetValueOrDefault() > 0) { <span> · Operación: @solicitud.DuracionOperacionMinutos min</span> }
+                                            <strong> · Total: @solicitud.DuracionPlanificadaMinutos min</strong>
+                                        </div>
+                                    }
+                                </div>
+                            </section>
+                        </Template>
+                    </DxFormLayoutItem>
+
+                    <DxFormLayoutItem ColSpanMd="12" BeginRow="true">
+                        <Template>
+                            <section class="mt-3">
+                                <h3 class="h6 fw-bold text-primary border-bottom pb-2 mb-3">Observaciones</h3>
+                                <div class="row g-3">
+                                    <div class="col-md-6"><label class="form-label">Observaciones</label><DxMemo Text="@AvisoObservaciones.Mostrar(solicitud.Observaciones)" Rows="4" Enabled="false" CssClass="w-100" /></div>
+                                    <div class="col-md-6"><label class="form-label">Observaciones del conductor para la oficina</label><DxMemo Text="@solicitud.ObservacionesConductor" Rows="4" Enabled="false" CssClass="w-100" /></div>
+                                </div>
+                            </section>
+                        </Template>
+                    </DxFormLayoutItem>
+
+                    <DxFormLayoutItem ColSpanMd="12" BeginRow="true">
+                        <Template>
+                            <div class="row g-4 mt-1">
+                                <section class="col-md-6 border-end pe-md-4">
+                                    <h3 class="h6 fw-bold text-primary border-bottom pb-2 mb-3">Núm. Series Contenedores</h3>
+                                    <div class="row g-3">
+                                        <div class="col-md-6"><label class="form-label">Entrega [1]</label><DxTextBox Text="@ContenedorDescripcion(solicitud.CodigoEntrega)" Enabled="false" CssClass="w-100" /><div class="d-flex gap-2 mt-1"><DxButton Text="Nuevo" RenderStyle="ButtonRenderStyle.Secondary" Enabled="false" /><DxButton Text="Borrar" RenderStyle="ButtonRenderStyle.Secondary" Enabled="false" /></div></div>
+                                        <div class="col-md-6"><label class="form-label">Entrega [2]</label><DxTextBox Text="@ContenedorDescripcion(solicitud.CodigoAmbosEntrega)" Enabled="false" CssClass="w-100" /><div class="d-flex gap-2 mt-1"><DxButton Text="Nuevo" RenderStyle="ButtonRenderStyle.Secondary" Enabled="false" /><DxButton Text="Borrar" RenderStyle="ButtonRenderStyle.Secondary" Enabled="false" /></div></div>
+                                        <div class="col-md-6"><label class="form-label">Entrega [3]</label><DxTextBox Text="@ContenedorDescripcion(solicitud.Codigo3Entrega)" Enabled="false" CssClass="w-100" /></div>
+                                        <div class="col-md-6"><label class="form-label">Entrega [4]</label><DxTextBox Text="@ContenedorDescripcion(solicitud.Codigo4Entrega)" Enabled="false" CssClass="w-100" /></div>
+                                        <div class="col-md-6"><label class="form-label">Retirada [1]</label><DxTextBox Text="@ContenedorDescripcion(solicitud.CodigoRecogida)" Enabled="false" CssClass="w-100" /><div class="d-flex gap-2 mt-1"><DxButton Text="Nuevo" RenderStyle="ButtonRenderStyle.Secondary" Enabled="false" /><DxButton Text="Borrar" RenderStyle="ButtonRenderStyle.Secondary" Enabled="false" /></div></div>
+                                        <div class="col-md-6"><label class="form-label">Retirada [2]</label><DxTextBox Text="@ContenedorDescripcion(solicitud.CodigoAmbosRecogida)" Enabled="false" CssClass="w-100" /><div class="d-flex gap-2 mt-1"><DxButton Text="Nuevo" RenderStyle="ButtonRenderStyle.Secondary" Enabled="false" /><DxButton Text="Borrar" RenderStyle="ButtonRenderStyle.Secondary" Enabled="false" /></div></div>
+                                        <div class="col-12"><label class="form-label">Tipo de residuo@(RequiereTipoResiduo ? " *" : string.Empty)</label><div class="d-flex gap-2"><DxTextBox Text="@TipoResiduoDescripcion" Enabled="false" CssClass="flex-grow-1" /><DxButton IconCssClass="oi oi-trash" RenderStyle="ButtonRenderStyle.Secondary" Enabled="false" /></div></div>
+                                    </div>
+                                    <div class="mt-3 pt-2 border-top">
+                                        <div class="d-flex justify-content-between align-items-center mb-2">
+                                            <span class="fw-bold text-primary small"><i class="oi oi-shield me-1"></i>Control de Transporte DeCA</span>
+                                            @if (!string.IsNullOrWhiteSpace(solicitud.GuidDeCa))
+                                            {
+                                                <span class="badge bg-success-subtle text-success border border-success-subtle">Emitido (@solicitud.TipoDeCaEmitido)</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle">Pendiente</span>
+                                            }
+                                        </div>
+                                        <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap">
+                                            <div class="d-flex align-items-center gap-2">
+                                                @if (!string.IsNullOrWhiteSpace(solicitud.GuidDeCa))
+                                                {
+                                                    <a href="@UrlPdfDeCa" target="_blank" rel="noopener" class="btn btn-outline-primary btn-sm"><i class="oi oi-document me-1"></i>Ver PDF DeCA</a>
+                                                }
+                                                else
+                                                {
+                                                    <DxButton Text="Ver PDF DeCA" IconCssClass="oi oi-document" RenderStyle="ButtonRenderStyle.Primary" Enabled="false" />
+                                                }
+                                                <DxButton Text="Ver QR" IconCssClass="oi oi-fullscreen-exit" RenderStyle="ButtonRenderStyle.Secondary" Enabled="false" />
+                                            </div>
+                                            <DxButton Text="@(string.IsNullOrWhiteSpace(solicitud.GuidDeCa) ? "Emitir DeCA" : "Regenerar DeCA")" IconCssClass="oi oi-reload" RenderStyle="ButtonRenderStyle.Secondary" Enabled="false" />
+                                        </div>
+                                    </div>
+                                </section>
+
+                                <section class="col-md-6 ps-md-4">
+                                    <h3 class="h6 fw-bold text-primary border-bottom pb-2 mb-3">Localización GPS</h3>
+                                    <div class="row g-3">
+                                        <div class="col-md-6"><label class="form-label">Latitud</label><DxSpinEdit Value="@solicitud.Latitud" DecimalPlaces="6" ShowSpinButtons="false" Enabled="false" CssClass="w-100" /></div>
+                                        <div class="col-md-6"><label class="form-label">Longitud</label><DxSpinEdit Value="@solicitud.Longitud" DecimalPlaces="6" ShowSpinButtons="false" Enabled="false" CssClass="w-100" /></div>
+                                        <div class="col-6"><DxButton Text="Ubicación actual" IconCssClass="oi oi-map-marker" RenderStyle="ButtonRenderStyle.Secondary" Enabled="false" CssClass="w-100" /></div>
+                                        <div class="col-6">@if (solicitud.Latitud.HasValue && solicitud.Longitud.HasValue) { <a class="btn btn-outline-success btn-sm w-100" target="_blank" href="@UrlMapa"> <i class="oi oi-eye me-1"></i>Ver en Maps</a> } else { <DxButton Text="Ver en Maps" IconCssClass="oi oi-eye" RenderStyle="ButtonRenderStyle.Secondary" Enabled="false" CssClass="w-100" /> }</div>
+                                    </div>
+
+                                    <h3 class="h6 fw-bold text-primary mt-4 mb-3 pb-2 border-bottom">Albaranes</h3>
+                                    <div class="row g-3">
+                                        <div class="col-md-2 col-sm-6"><label class="form-label small">Alb. Pla.</label><DxTextBox Text="@solicitud.AlbaranPlanta" Enabled="false" CssClass="w-100" /></div>
+                                        <div class="col-md-4 col-sm-6"><label class="form-label small">Fecha pesaje</label><DxDateEdit Date="@solicitud.FechaPesaje" Enabled="false" CssClass="w-100" /></div>
+                                        <div class="col-md-3 col-sm-6"><label class="form-label small">Kg pesaje</label><DxSpinEdit Value="@solicitud.KgAlbaran" Enabled="false" CssClass="w-100" /></div>
+                                        <div class="col-md-3 col-sm-6"><label class="form-label small">Hora pesaje</label><DxTimeEdit Time="@solicitud.HoraPesaje" DisplayFormat="HH:mm" Format="HH:mm" TimeSectionVisible="false" Enabled="false" CssClass="w-100" /></div>
+                                        <div class="col-12 d-flex flex-wrap gap-2"><DxButton Text="Fotografiar tique" IconCssClass="oi oi-camera-slr" RenderStyle="ButtonRenderStyle.Secondary" Enabled="false" /><DxButton Text="Elegir foto" IconCssClass="oi oi-folder" RenderStyle="ButtonRenderStyle.Secondary" Enabled="false" /><DxButton Text="Seleccionar tique" IconCssClass="oi oi-folder" RenderStyle="ButtonRenderStyle.Secondary" Enabled="false" /></div>
+                                        <div class="col-md-8"><label class="form-label small">Número Sage</label><DxTextBox Text="@solicitud.AlbaranNumeroSage" Enabled="false" CssClass="w-100" /></div>
+                                        <div class="col-md-4 d-flex align-items-end">@if (TieneAlbaranSage) { <a href="@UrlAlbaranSage" class="btn btn-outline-primary btn-sm w-100">Ver albarán de venta</a> } else { <DxButton Text="Ver albarán de venta" RenderStyle="ButtonRenderStyle.Secondary" Enabled="false" CssClass="w-100" /> }</div>
+                                        @if (EsEstadoFinalizado && string.IsNullOrWhiteSpace(solicitud.AlbaranSerieSage)) { <div class="col-12"><DxButton Text="Generar albarán" IconCssClass="oi oi-document" RenderStyle="ButtonRenderStyle.Secondary" Enabled="false" CssClass="w-100" /></div> }
+                                    </div>
+                                </section>
                             </div>
                         </Template>
                     </DxFormLayoutItem>
 
-                    <DxFormLayoutItem Caption="Tarea" ColSpanXs="6" ColSpanSm="6" ColSpanMd="3">
-                        <DxTextBox Text="@tarea" Enabled="false" />
-                    </DxFormLayoutItem>
-                    <DxFormLayoutItem Caption="Conductor" ColSpanXs="6" ColSpanSm="6" ColSpanMd="3">
-                        <DxTextBox Text="@conductor" Enabled="false" />
-                    </DxFormLayoutItem>
-                    <DxFormLayoutItem Caption="Estado" ColSpanXs="6" ColSpanSm="6" ColSpanMd="3">
-                        <DxTextBox Text="@estado" Enabled="false" />
-                    </DxFormLayoutItem>
-                    <DxFormLayoutItem Caption="Central-Origen" ColSpanXs="6" ColSpanSm="6" ColSpanMd="3">
-                        <DxTextBox Text="@Planta(solicitud.IdPlantaOrigen)" Enabled="false" />
-                    </DxFormLayoutItem>
-                    <DxFormLayoutItem Caption="Prioridad" ColSpanXs="6" ColSpanSm="6" ColSpanMd="3">
-                        <DxTextBox Text="@prioridad" Enabled="false" />
-                    </DxFormLayoutItem>
-                    <DxFormLayoutItem Caption="Planta reciclaje" ColSpanXs="6" ColSpanSm="6" ColSpanMd="3">
-                        <DxTextBox Text="@Planta(solicitud.IdPlantaDescarga)" Enabled="false" />
-                    </DxFormLayoutItem>
-                    <DxFormLayoutItem Caption="Central - Regreso" ColSpanXs="6" ColSpanSm="6" ColSpanMd="3">
-                        <DxTextBox Text="@Planta(solicitud.IdPlantaRegreso)" Enabled="false" />
-                    </DxFormLayoutItem>
-                    <DxFormLayoutItem Caption="Tiempo (minutos)" ColSpanXs="6" ColSpanSm="6" ColSpanMd="3">
-                        <DxSpinEdit Value="@solicitud.DuracionPlanificadaMinutos" Enabled="false" />
-                    </DxFormLayoutItem>
-                    <DxFormLayoutItem Caption="Fecha prevista" ColSpanXs="6" ColSpanSm="6" ColSpanMd="4">
-                        <DxDateEdit Date="@solicitud.FechaTarea" Enabled="false" />
-                    </DxFormLayoutItem>
-                    <DxFormLayoutItem Caption="Hora Inicio" ColSpanXs="6" ColSpanSm="6" ColSpanMd="4">
-                        <DxDateEdit Date="@solicitud.FechaHoraInicioPlanificada" TimeSectionVisible="true" Format="HH:mm" DisplayFormat="HH:mm" Enabled="false" />
-                    </DxFormLayoutItem>
-                    <DxFormLayoutItem Caption="Hora final" ColSpanXs="6" ColSpanSm="6" ColSpanMd="4">
-                        <DxDateEdit Date="@solicitud.FechaHoraFinPlanificada" TimeSectionVisible="true" Format="HH:mm" DisplayFormat="HH:mm" Enabled="false" />
+                    <DxFormLayoutItem ColSpanMd="12" BeginRow="true">
+                        <Template>
+                            <section class="mt-3">
+                                <h3 class="h6 fw-bold text-primary border-bottom pb-2 mb-3">Anulación de la tarea</h3>
+                                <div class="row g-3">
+                                    <div class="col-md-2"><label class="form-label">Fecha anulación</label><DxDateEdit Date="@solicitud.FechaAnulacion" Enabled="false" CssClass="w-100" /></div>
+                                    <div class="col-md-6"><label class="form-label">Motivo de la anulación</label><div class="d-flex gap-2"><DxTextBox Text="@motivo" Enabled="false" CssClass="flex-grow-1" /><DxButton IconCssClass="oi oi-trash" RenderStyle="ButtonRenderStyle.Secondary" Enabled="false" /></div></div>
+                                    <div class="col-md-2"><label class="form-label">Próxima fecha</label><DxDateEdit Date="@solicitud.FechaPrevista" Enabled="false" CssClass="w-100" /></div>
+                                    <div class="col-md-2"><label class="form-label">Pasa al servicio Nº</label><DxTextBox Text="@solicitud.IdSolicitudReprogramada?.ToString()" Enabled="false" CssClass="w-100" /></div>
+                                </div>
+                            </section>
+                        </Template>
                     </DxFormLayoutItem>
 
-                    <DxFormLayoutItem Caption="Observaciones" ColSpanXs="12" ColSpanSm="12" ColSpanMd="12">
-                        <DxMemo Text="@solicitud.Observaciones" Rows="2" Enabled="false" />
-                    </DxFormLayoutItem>
-                    <DxFormLayoutItem Caption="Observaciones del conductor" ColSpanXs="12" ColSpanSm="12" ColSpanMd="12">
-                        <DxMemo Text="@solicitud.ObservacionesConductor" Rows="2" Enabled="false" />
+                    <DxFormLayoutItem ColSpanMd="12" BeginRow="true">
+                        <Template>
+                            <div class="row g-4 mt-1">
+                                <section class="col-md-7 border-end pe-md-4">
+                                    <h3 class="h6 fw-bold text-primary border-bottom pb-2 mb-3">Ocupación de Vía Pública (OVP)</h3>
+                                      <div class="row g-3">
+                                          <div class="col-12"><DxCheckBox Checked="@solicitud.RequiereOVP" Enabled="false" LabelPosition="LabelPosition.Right">Requiere Licencia OVP</DxCheckBox></div>
+                                          <div class="col-12"><label class="form-label">Nº Licencia</label><DxTextBox Text="@solicitud.NumLicenciaOVP" Enabled="false" CssClass="w-100" /></div>
+                                          <div class="col-12"><label class="form-label">Fecha Inicio OVP</label><DxDateEdit Date="@solicitud.FechaInicioOVP" Enabled="false" CssClass="w-100" /></div>
+                                          <div class="col-12"><label class="form-label">Fecha Finalización OVP</label><DxDateEdit Date="@solicitud.FechaFinOVP" Enabled="false" CssClass="w-100" /></div>
+                                      </div>
+                                </section>
+                                <section class="col-md-5 ps-md-4">
+                                    <h3 class="h6 fw-bold text-primary border-bottom pb-2 mb-3">Firma de solicitud</h3>
+                                    <div class="row g-3">
+                                        <div class="col-12"><label class="form-label">Nombre firmante</label><DxTextBox Text="@solicitud.FirmaNombre" Enabled="false" CssClass="w-100" /></div>
+                                        <div class="col-12"><label class="form-label">DNI</label><DxTextBox Text="@solicitud.FirmaDni" Enabled="false" CssClass="w-100" /></div>
+                                        <div class="col-12"><label class="form-label">Firma</label>
+                                            @if (!string.IsNullOrWhiteSpace(imagenFirma)) { <img src="@imagenFirma" alt="Firma de la solicitud" class="img-fluid border rounded bg-white" style="max-height:180px" /> }
+                                            else { <div class="border rounded p-3 text-muted">Sin firma disponible</div> }
+                                            @if (errorFirma is not null) { <div class="alert alert-warning mt-2 mb-0">@errorFirma</div> }
+                                            <DxButton Text="@(string.IsNullOrWhiteSpace(imagenFirma) ? "Firmar" : "Modificar firma")" RenderStyle="ButtonRenderStyle.Secondary" Enabled="false" CssClass="mt-2" />
+                                        </div>
+                                    </div>
+                                </section>
+                            </div>
+                        </Template>
                     </DxFormLayoutItem>
 
-                    <DxFormLayoutItem Caption="Entrega [1] - Nº Serie" ColSpanXs="6" ColSpanSm="6" ColSpanMd="3">
-                        <DxTextBox Text="@solicitud.CodigoEntrega" Enabled="false" />
-                    </DxFormLayoutItem>
-                    <DxFormLayoutItem Caption="Entrega [2] - Nº Serie" ColSpanXs="6" ColSpanSm="6" ColSpanMd="3">
-                        <DxTextBox Text="@solicitud.CodigoAmbosEntrega" Enabled="false" />
-                    </DxFormLayoutItem>
-                    <DxFormLayoutItem Caption="Retirada [1] - Nº Serie" ColSpanXs="6" ColSpanSm="6" ColSpanMd="3">
-                        <DxTextBox Text="@solicitud.CodigoRecogida" Enabled="false" />
-                    </DxFormLayoutItem>
-                    <DxFormLayoutItem Caption="Retirada [2] - Nº Serie" ColSpanXs="6" ColSpanSm="6" ColSpanMd="3">
-                        <DxTextBox Text="@solicitud.CodigoAmbosRecogida" Enabled="false" />
-                    </DxFormLayoutItem>
-
-                    <DxFormLayoutItem Caption="Fecha Próxima Prevista" ColSpanXs="6" ColSpanSm="6" ColSpanMd="4">
-                        <DxDateEdit Date="@solicitud.FechaPrevista" Enabled="false" />
-                    </DxFormLayoutItem>
-                    <DxFormLayoutItem Caption="Motivo del aplazamiento" ColSpanXs="6" ColSpanSm="6" ColSpanMd="8">
-                        <DxTextBox Text="@motivo" Enabled="false" />
+                    <DxFormLayoutItem ColSpanMd="12" BeginRow="true">
+                        <Template>
+                            <section class="border-top pt-3 mt-3">
+                                <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+                                    <h3 class="h6 fw-bold text-primary mb-0">Foto de la entrega o recogida <span class="text-danger" aria-label="Obligatoria">*</span></h3>
+                                    <div class="d-flex gap-2"><DxButton Text="Cámara" IconCssClass="oi oi-camera-slr" RenderStyle="ButtonRenderStyle.Secondary" Enabled="false" /><DxButton Text="Seleccionar" IconCssClass="oi oi-folder" RenderStyle="ButtonRenderStyle.Secondary" Enabled="false" /></div>
+                                </div>
+                                @if (!string.IsNullOrWhiteSpace(errorFotos))
+                                {
+                                    <div class="alert alert-warning py-2">@errorFotos</div>
+                                }
+                                else if (fotos.Count == 0 && tiquesImagenes.Count == 0)
+                                {
+                                    <p class="small text-muted mb-2">No hay fotos guardadas para este servicio.</p>
+                                }
+                                else
+                                {
+                                    <div class="row g-3">
+                                        @foreach (var foto in fotos)
+                                        {
+                                            <div class="col-6 col-md-3">
+                                                <div class="border rounded p-2 h-100">
+                                                    <div class="small fw-bold mb-2">@FaseDeFoto(foto)</div>
+                                                    @if (fotosMiniatura.TryGetValue(foto.Id, out var miniatura)) { <button type="button" class="detalle-foto-miniatura" title="@($"Foto de {FaseDeFoto(foto)}: abrir original")" @onclick="() => AbrirFotoOriginalAsync(foto.Id)"><img src="@miniatura" alt="Abrir foto original" class="rounded" /></button> }
+                                                    <div class="small text-muted mt-2">@(foto.NombreArchivo ?? "Foto") · @foto.FechaCreacion.ToString("dd/MM/yyyy HH:mm")</div>
+                                                    <DxButton Text="Eliminar foto" IconCssClass="oi oi-trash" RenderStyle="ButtonRenderStyle.Secondary" Enabled="false" CssClass="mt-2" />
+                                                </div>
+                                            </div>
+                                        }
+                                        @foreach (var imagen in tiquesImagenes.Values)
+                                        {
+                                            <div class="col-6 col-md-3"><div class="border rounded p-2 h-100"><div class="small fw-bold mb-2">Tique</div><button type="button" class="detalle-foto-miniatura" title="Abrir tique" @onclick="() => fotoSeleccionadaDataUri = imagen"><img src="@imagen" alt="Foto del tique" class="rounded" /></button></div></div>
+                                        }
+                                    </div>
+                                }
+                            </section>
+                        </Template>
                     </DxFormLayoutItem>
                 </DxFormLayout>
-                <section class="mt-4">
-                    <h3 class="h6 text-primary border-bottom pb-2">Firma de solicitud</h3>
-                    @if (errorFirma is not null) { <div class="alert alert-warning">@errorFirma</div> }
-                    <FirmaSolicitudEditor Nombre="@solicitud.FirmaNombre" Dni="@solicitud.FirmaDni" Imagen="@imagenFirma" PuedeFirmar="@PuedeFirmar" TextoAceptar="Guardar firma" Aceptada="GuardarFirmaAsync" />
-                </section>
             </div>
         </div>
     }
 </div>
 
+@if (fotoCargando || !string.IsNullOrWhiteSpace(fotoSeleccionadaDataUri))
+{
+    <div class="detalle-visor-foto" role="dialog" aria-modal="true" aria-label="Foto original" @onclick="CerrarFoto">
+        <div class="detalle-visor-contenido" @onclick:stopPropagation="true">
+            @if (fotoCargando)
+            {
+                <div class="detalle-visor-cargando"><div class="spinner-border mb-3" role="status"></div><div>Cargando foto...</div></div>
+            }
+            else
+            {
+                <img src="@fotoSeleccionadaDataUri" alt="Foto original del servicio" />
+                <button type="button" class="btn btn-light detalle-visor-cerrar" title="Cerrar" aria-label="Cerrar" @onclick="CerrarFoto"><i class="oi oi-x"></i></button>
+            }
+        </div>
+    </div>
+}
+
 @code {
     [Parameter] public int Id { get; set; }
     [SupplyParameterFromQuery(Name = "conductor")]
     public int? ConductorSeleccionadoId { get; set; }
-    private Solicitud? solicitud; private bool loading = true; private string? errorMessage, tarea, conductor, estado, motivo, prioridad;
+    [SupplyParameterFromQuery(Name = "manana")]
+    public bool? VolverAManana { get; set; }
+    private Solicitud? solicitud; private bool loading = true; private string? errorMessage, tarea, conductor, estado, motivo, prioridad, matriculaCamion;
     private List<Planta> plantas = [];
-    private Tarea? tareaFirma;
+    private List<EstadoSolicitud> estadosDisponibles = [];
+    private List<Contenedor> contenedores = [];
+    private List<ArticuloSage50> tiposResiduo = [];
+    private List<SolicitudFoto> fotos = [];
+    private Dictionary<int, string> fotosMiniatura = [];
+    private readonly Dictionary<int, string> tiquesImagenes = [];
+    private string? fotoSeleccionadaDataUri;
+    private bool fotoCargando;
     private string? imagenFirma, errorFirma;
-    private bool PuedeFirmar => solicitud is not null && tareaFirma is not null
-        && (!tareaFirma.Entrega1 || !string.IsNullOrWhiteSpace(solicitud.CodigoEntrega))
-        && (!tareaFirma.Entrega2 || !string.IsNullOrWhiteSpace(solicitud.CodigoAmbosEntrega))
-        && (!tareaFirma.Recoger1 || !string.IsNullOrWhiteSpace(solicitud.CodigoRecogida))
-        && (!tareaFirma.Recoger2 || !string.IsNullOrWhiteSpace(solicitud.CodigoAmbosRecogida));
+    private string? errorFotos, urlDescargaDeCa;
+    private bool TieneAlbaranSage => solicitud is not null
+        && !string.IsNullOrWhiteSpace(solicitud.AlbaranSerieSage)
+        && !string.IsNullOrWhiteSpace(solicitud.AlbaranNumeroSage);
+    private string UrlAlbaranSage => !TieneAlbaranSage
+        ? string.Empty
+        : $"/servicios/albaranes-venta?serie={Uri.EscapeDataString(solicitud!.AlbaranSerieSage!.Trim())}&numero={Uri.EscapeDataString(solicitud.AlbaranNumeroSage!.Trim())}";
+    private string UrlMapa => solicitud is null || !solicitud.Latitud.HasValue || !solicitud.Longitud.HasValue
+        ? string.Empty
+        : $"https://www.google.com/maps?q={solicitud.Latitud.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)},{solicitud.Longitud.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
+    private string UrlPdfDeCa => solicitud is null || string.IsNullOrWhiteSpace(solicitud.GuidDeCa)
+        ? string.Empty
+        : !string.IsNullOrWhiteSpace(urlDescargaDeCa)
+            ? urlDescargaDeCa
+            : new Uri(Http.BaseAddress!, $"api/deca/publico/descarga/{Uri.EscapeDataString(solicitud.GuidDeCa)}").AbsoluteUri;
+    private bool EsEstadoFinalizado => solicitud is not null
+        && estadosDisponibles.FirstOrDefault(x => x.IdEstado == solicitud.Estado)?.EstadoServicio == EstadoServicio.RutaFinalizada;
 
-    private async Task GuardarFirmaAsync(FirmaSolicitudEditor.DatosFirma datos)
+    private static int ObtenerOrdenVisualEstado(EstadoSolicitud estadoSolicitud)
     {
-        if (!PuedeFirmar) throw new InvalidOperationException("Complete los contenedores requeridos antes de firmar.");
-        using var response = await Http.PostAsJsonAsync($"api/solicitudes/{Id}/firma", new { datos.Nombre, datos.Dni, ImagenBase64 = datos.Imagen });
-        if (!response.IsSuccessStatusCode)
-        {
-            var detalle = await response.Content.ReadAsStringAsync();
-            throw new InvalidOperationException($"No se ha podido guardar la firma: {detalle}");
-        }
-        solicitud!.FirmaNombre = datos.Nombre;
-        solicitud.FirmaDni = datos.Dni;
-        imagenFirma = datos.Imagen;
-        errorFirma = null;
+        var descripcion = estadoSolicitud.Descripcion ?? string.Empty;
+        if (descripcion.Contains("pendiente", StringComparison.OrdinalIgnoreCase)) return 10;
+        if (descripcion.Contains("asignado", StringComparison.OrdinalIgnoreCase)
+            || descripcion.Contains("adjudicado", StringComparison.OrdinalIgnoreCase)) return 20;
+        if (estadoSolicitud.EstadoServicio == EstadoServicio.RutaObra
+            || descripcion.Contains("iniciado", StringComparison.OrdinalIgnoreCase)) return 30;
+        if (estadoSolicitud.EstadoServicio == EstadoServicio.RutaPlanta
+            || descripcion.Contains("ruta a planta", StringComparison.OrdinalIgnoreCase)) return 40;
+        if (descripcion.Contains("finalizado", StringComparison.OrdinalIgnoreCase)) return 50;
+        if (descripcion.Contains("anulado", StringComparison.OrdinalIgnoreCase)) return 60;
+        return 100 + estadoSolicitud.IdEstado;
     }
+
+    private static string ObtenerEtiquetaVisualEstado(EstadoSolicitud estadoSolicitud) =>
+        estadoSolicitud.EstadoServicio == EstadoServicio.RutaObra
+            || estadoSolicitud.Descripcion?.Contains("iniciado", StringComparison.OrdinalIgnoreCase) == true
+            ? "Ruta a Obra"
+            : !string.IsNullOrWhiteSpace(estadoSolicitud.Descripcion)
+                ? estadoSolicitud.Descripcion
+                : $"Estado {estadoSolicitud.IdEstado}";
+    private bool RequiereTipoResiduo => tareaSeleccionada is not null && (tareaSeleccionada.Recoger1 || tareaSeleccionada.Recoger2);
+    private Tarea? tareaSeleccionada;
     protected override async Task OnInitializedAsync()
     {
         try
@@ -172,7 +378,17 @@
             var state = await AuthStateProvider.GetAuthenticationStateAsync();
             var user = state.User.Identity?.Name;
             solicitud = await Http.GetFromJsonAsync<Solicitud>($"api/solicitudes/{Id}");
+            if (!string.IsNullOrWhiteSpace(solicitud?.GuidDeCa))
+            {
+                try
+                {
+                    var detalleDeCa = await Http.GetFromJsonAsync<DeCaDetalleDto>($"api/deca/solicitud/{Id}");
+                    urlDescargaDeCa = detalleDeCa?.UrlDescarga;
+                }
+                catch { }
+            }
             var operarios = await Http.GetFromJsonAsync<List<Operario>>("api/operarios") ?? [];
+            var camiones = await Http.GetFromJsonAsync<List<Camion>>("api/camiones") ?? [];
             var users = await Http.GetFromJsonAsync<List<ApplicationUserDto>>("api/users") ?? [];
             var tecnicoDelLogin = users.FirstOrDefault(u => string.Equals(u.Email, user, StringComparison.OrdinalIgnoreCase))?.Tecnico;
             var operarioDelLogin = operarios.FirstOrDefault(o => string.Equals(o.Nombre, tecnicoDelLogin, StringComparison.OrdinalIgnoreCase));
@@ -187,18 +403,24 @@
             }
 
             var tareas = await Http.GetFromJsonAsync<List<Tarea>>("api/tareas") ?? [];
-            tareaFirma = tareas.FirstOrDefault(x => x.IdTarea == solicitud.IdTipoTarea);
+            tareaSeleccionada = tareas.FirstOrDefault(x => x.IdTarea == solicitud.IdTipoTarea);
             if (!string.IsNullOrWhiteSpace(solicitud.FirmaPath))
             {
                 try { imagenFirma = "data:image/png;base64," + Convert.ToBase64String(await Http.GetByteArrayAsync($"api/solicitudes/{Id}/firma")); }
                 catch { errorFirma = "No se ha podido cargar la firma guardada."; }
             }
-            var estados = await Http.GetFromJsonAsync<List<EstadoSolicitud>>("api/estadosSolicitud") ?? [];
+            estadosDisponibles = await Http.GetFromJsonAsync<List<EstadoSolicitud>>("api/estadosSolicitud") ?? [];
             var motivos = await Http.GetFromJsonAsync<List<Motivo>>("api/motivos") ?? [];
             plantas = await Http.GetFromJsonAsync<List<Planta>>("api/plantas") ?? [];
+            try { contenedores = await Http.GetFromJsonAsync<List<Contenedor>>("api/contenedores") ?? []; }
+            catch { contenedores = []; }
+            try { tiposResiduo = await Http.GetFromJsonAsync<List<ArticuloSage50>>("api/articulos-sage50") ?? []; }
+            catch { tiposResiduo = []; }
+            await CargarFotosAsync();
             conductor = operarios.FirstOrDefault(x => x.IdOperario == solicitud.IdConductor)?.Nombre;
+            matriculaCamion = camiones.FirstOrDefault(x => x.IdCamion == operarios.FirstOrDefault(o => o.IdOperario == solicitud.IdConductor)?.IdCamion)?.Matricula;
             tarea = tareas.FirstOrDefault(x => x.IdTarea == solicitud.IdTipoTarea)?.NombreTarea;
-            estado = estados.FirstOrDefault(x => x.IdEstado == solicitud.Estado)?.Descripcion;
+            estado = estadosDisponibles.FirstOrDefault(x => x.IdEstado == solicitud.Estado)?.Descripcion;
             motivo = motivos.FirstOrDefault(x => x.IdMotivo == solicitud.MotivoReprogramacion)?.DescripcionMotivo;
             prioridad = solicitud.Prioridad == 1 ? "Alta" : solicitud.Prioridad == 2 ? "Media" : "Baja";
         }
@@ -206,9 +428,91 @@
         finally { loading = false; }
     }
 
-    private void Volver() => NavigationManager.NavigateTo(
-        ConductorSeleccionadoId.HasValue
-            ? $"/servicios/mis-servicios?conductor={ConductorSeleccionadoId.Value}"
-            : "/servicios/mis-servicios");
+    private void Volver()
+    {
+        var parametros = new List<string>();
+        if (ConductorSeleccionadoId.HasValue) parametros.Add($"conductor={ConductorSeleccionadoId.Value}");
+        if (VolverAManana == true) parametros.Add("manana=true");
+        NavigationManager.NavigateTo("/servicios/mis-servicios" + (parametros.Count > 0 ? "?" + string.Join("&", parametros) : string.Empty));
+    }
+
     private string Planta(int? id) => plantas.FirstOrDefault(x => x.IdPlanta == id)?.Nombre ?? "-";
+    private string ContenedorDescripcion(string? codigo)
+    {
+        if (string.IsNullOrWhiteSpace(codigo)) return "-";
+        var contenedor = contenedores.FirstOrDefault(x => string.Equals(x.NumSerie, codigo, StringComparison.OrdinalIgnoreCase));
+        return contenedor is null ? codigo : $"{contenedor.NumSerie} · {contenedor.Tipo?.Descripcion ?? "Tipo sin datos"} · {contenedor.EstadoFisico}";
+    }
+
+    private string TipoResiduoDescripcion => string.IsNullOrWhiteSpace(solicitud?.TipoResiduo)
+        ? "-"
+        : tiposResiduo.FirstOrDefault(x => string.Equals(x.Codigo?.Trim(), solicitud.TipoResiduo.Trim(), StringComparison.OrdinalIgnoreCase))?.DescripcionResiduo ?? solicitud.TipoResiduo;
+
+    private async Task CargarFotosAsync()
+    {
+        try
+        {
+            fotos = await Http.GetFromJsonAsync<List<SolicitudFoto>>($"api/solicitudes/{Id}/fotos") ?? [];
+            var tiques = await Http.GetFromJsonAsync<List<string>>($"api/solicitudes/{Id}/tique-pesaje/imagenes") ?? [];
+            foreach (var tique in tiques)
+            {
+                try
+                {
+                    using var respuesta = await Http.GetAsync($"api/solicitudes/{Id}/tique-pesaje/imagenes/{Uri.EscapeDataString(tique)}");
+                    respuesta.EnsureSuccessStatusCode();
+                    var bytes = await respuesta.Content.ReadAsByteArrayAsync();
+                    tiquesImagenes[0] = $"data:{respuesta.Content.Headers.ContentType?.MediaType ?? "image/jpeg"};base64,{Convert.ToBase64String(bytes)}";
+                    break;
+                }
+                catch { }
+            }
+            foreach (var foto in fotos)
+            {
+                try
+                {
+                    var bytes = await Http.GetByteArrayAsync($"api/solicitudes/{Id}/fotos/{foto.Id}/miniatura");
+                    fotosMiniatura[foto.Id] = $"data:image/jpeg;base64,{Convert.ToBase64String(bytes)}";
+                }
+                catch { }
+            }
+        }
+        catch
+        {
+            errorFotos = "No se han podido cargar las fotos del servicio.";
+        }
+    }
+
+    private async Task AbrirFotoOriginalAsync(int idFoto)
+    {
+        try
+        {
+            fotoCargando = true;
+            fotoSeleccionadaDataUri = null;
+            await InvokeAsync(StateHasChanged);
+            var contenido = await Http.GetByteArrayAsync($"api/solicitudes/{Id}/fotos/{idFoto}");
+            fotoSeleccionadaDataUri = $"data:image/jpeg;base64,{Convert.ToBase64String(contenido)}";
+        }
+        catch (Exception ex)
+        {
+            errorFotos = $"No se ha podido abrir la foto: {ex.Message}";
+        }
+        finally
+        {
+            fotoCargando = false;
+        }
+    }
+
+    private void CerrarFoto()
+    {
+        fotoCargando = false;
+        fotoSeleccionadaDataUri = null;
+    }
+
+    private static string FaseDeFoto(SolicitudFoto foto) => foto.NombreArchivo?.StartsWith("TIQUE_", StringComparison.OrdinalIgnoreCase) == true
+        ? "Tique"
+        : foto.NombreArchivo?.StartsWith("PLANTA_", StringComparison.OrdinalIgnoreCase) == true
+        ? "Planta"
+        : foto.NombreArchivo?.StartsWith("OBRA_", StringComparison.OrdinalIgnoreCase) == true ? "Obra" : "Sin clasificar";
+
+    private static string FormatKilometros(int? metros) => $"{metros.GetValueOrDefault() / 1000d:0.0} km";
 }

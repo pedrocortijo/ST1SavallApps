@@ -43,6 +43,7 @@
     .dashboard-notifications { background: linear-gradient(135deg, #ffc107, #e0a800); color: #212529; }
     .dashboard-driver-notes { background: #f365f3; color: #212529; }
     .dashboard-albaranes-pendientes { background: linear-gradient(135deg, #d5d2c5, #aaa79a); color: #212529; }
+    .dashboard-albaranes-pendientes .generacion-suspendida { color: #b00020; }
     .solicitud-bloqueada-row,
     .solicitud-bloqueada-row td,
     .solicitud-bloqueada-row span,
@@ -79,13 +80,42 @@
     <!-- Header -->
     <div class="dashboard-page-header d-flex justify-content-between align-items-center mb-2">
         <div>
-            <h2 class="dashboard-page-title fw-bold mb-1" style="color: #f59e0b;">ST1 - GESTIÓN CONTENEDORES Ver.: 1.0</h2>
+            <h2 class="dashboard-page-title fw-bold mb-1" style="color: #f59e0b;">
+                ST1 - GESTIÓN CONTENEDORES
+                @if (FormFactor.GetApplicationVersion() is { Length: > 0 } version)
+                {
+                    <text> Ver.: @version</text>
+                }
+            </h2>
             <p class="text-muted mb-0">Seguimiento de solicitudes</p>
         </div>
         <div class="dashboard-date badge bg-dark text-white p-2 px-3 rounded-pill" style="font-size: 0.9rem;">
             <i class="oi oi-calendar me-1"></i> @DateTime.Today.ToString("dd 'de' MMMM, yyyy", new System.Globalization.CultureInfo("es-ES"))
         </div>
     </div>
+    @if (!loading && GetAvisosFechasOvp().Any())
+    {
+        <div class="alert alert-warning mb-3" role="status">
+            <strong><i class="oi oi-warning me-1"></i> Avisos de ocupación de vía pública</strong>
+            <div class="table-responsive mt-2">
+                <table class="table table-sm mb-0">
+                    <thead><tr><th>Fecha</th><th>Aviso</th><th>Obra</th><th>Licencia</th><th>Control OVP</th></tr></thead>
+                    <tbody>
+                        @foreach (var aviso in GetAvisosFechasOvp())
+                        {
+                            <tr>
+                                <td>@aviso.Fecha.ToString("dd/MM/yyyy")</td>
+                                <td>@aviso.Descripcion</td>
+                                <td>@NombreObraOvp(aviso.Licencia)</td>
+                                <td>@aviso.Licencia.NumLicenciaOVP</td>
+                                <td><button type="button" class="btn btn-link btn-sm p-0" @onclick="() => AbrirObraOvp(aviso.Licencia)">Abrir obra</button></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
     <DxPopup @bind-Visible="errorPopupVisible"
              HeaderText="Error"
              ShowFooter="true"
@@ -265,7 +295,7 @@
                             <i class="oi oi-flag indicator-icon"></i>
                         </div>
                         <div class="indicator-value mt-3">@CantidadOvpARetirar</div>
-                        <div class="indicator-detail mt-2">Licencias cuya fecha a sido programada para el aviso de retirada.</div>
+                        <div class="indicator-detail mt-2">Licencias activas próximas a vencer o vencidas · Ver detalle</div>
                     </button>
                     <button type="button" class="dashboard-indicator dashboard-blocked" @onclick="MostrarClientesBloqueadosAsync">
                         <div class="d-flex justify-content-between align-items-start">
@@ -296,7 +326,7 @@
                             <span class="indicator-label">Servicios pdtes. de albarán</span>
                             <i class="oi oi-document indicator-icon"></i>
                         </div>
-                        <div class="indicator-value mt-3">@CantidadAlbaranesPendientes</div>
+                        <div class="indicator-value mt-3 @(GeneracionAutomaticaAlbaranesActiva ? "" : "generacion-suspendida")">@CantidadAlbaranesPendientes</div>
                         <div class="indicator-detail mt-2">Sin serie, número Sage o Kg de pesaje · Ver detalle</div>
                     </button>
                 </div>
@@ -610,19 +640,19 @@
         <div class="card shadow-sm mb-4 border-0" style="border-radius: 12px; overflow: hidden;">
             <div class="card-header py-3 d-flex justify-content-between align-items-center" style="background-color: #c2185b; color: #fff;">
                 <div>
-                    <h5 class="fw-bold mb-0">Contenedores implicados en OVP a retirar</h5>
-                    <span class="small">Licencias OVP en periodo de aviso (@AvisoTiempoContenedorDias días) o fecha de fin sin retirar</span>
+                    <h5 class="fw-bold mb-0">Licencias OVP próximas a vencer o vencidas</h5>
+                    <span class="small">Licencias activas desde el periodo de aviso y mientras sigan activas tras su vencimiento.</span>
                 </div>
                 <DxButton Text="Ver servicios" IconCssClass="oi oi-list-rich" RenderStyle="ButtonRenderStyle.Light" Click="MostrarServiciosHoy" />
             </div>
             <div class="card-body p-0">
-                <DxGrid Data="@GetOvpARetirar()" KeyFieldName="IdSolicitud" PageSize="20" ShowSearchBox="true" AllowSort="true">
+                <DxGrid Data="@GetOvpARetirar()" KeyFieldName="IdObrasOVP" PageSize="20" ShowSearchBox="true" AllowSort="true">
                     <Columns>
-                        <DxGridDataColumn FieldName="CodigoEntrega" Caption="Contenedor entrega" />
-                        <DxGridDataColumn FieldName="NombreObra" Caption="Obra" Width="260px" />
-                        <DxGridDataColumn FieldName="DireccionCliente" Caption="Ubicación OVP" />
+                        <DxGridDataColumn FieldName="IdObra" Caption="Código obra" Width="120px" />
+                        <DxGridDataColumn Caption="Obra"><CellDisplayTemplate Context="celda">@NombreObraOvp((ObrasOVP)celda.DataItem)</CellDisplayTemplate></DxGridDataColumn>
                         <DxGridDataColumn FieldName="NumLicenciaOVP" Caption="Licencia OVP" Width="150px" />
                         <DxGridDataColumn FieldName="FechaFinOVP" Caption="Retirar el" DisplayFormat="dd/MM/yyyy" Width="125px" />
+                        <DxGridDataColumn Caption="Acción" Width="110px"><CellDisplayTemplate Context="celda"><button type="button" class="btn btn-outline-primary btn-sm" @onclick="() => AbrirObraOvp((ObrasOVP)celda.DataItem)">Abrir obra</button></CellDisplayTemplate></DxGridDataColumn>
                     </Columns>
                 </DxGrid>
         </div>
@@ -691,10 +721,12 @@
 </div>
 
 @code {
+    private static readonly bool GeneracionAutomaticaAlbaranesActiva = false;
     private List<Solicitud>? solicitudes;
     private List<Operario>? operarios;
     private List<ClienteSage50>? clientes;
     private List<Obra>? obras;
+    private List<ObrasOVP> licenciasOvp = [];
     private List<Parametro>? parametros;
     private bool loading = true;
     private string? _errorMessage;
@@ -830,24 +862,56 @@
 
     private int AvisoTiempoContenedorDias => parametros?.FirstOrDefault()?.AvisoTiempoContenedor ?? 0;
 
-    private IEnumerable<Solicitud> GetOvpARetirar()
+    private sealed record AvisoFechaOvp(ObrasOVP Licencia, DateTime Fecha, string Descripcion);
+
+    private string NombreObraOvp(ObrasOVP licencia) => obras?.FirstOrDefault(o => string.Equals(o.Codigo?.Trim(), licencia.IdObra.Trim(), StringComparison.OrdinalIgnoreCase))?.Descripcion ?? licencia.IdObra;
+    private void AbrirObraOvp(ObrasOVP licencia) => NavigationManager.NavigateTo($"/modelos/obrasmnto/edit/{Uri.EscapeDataString(licencia.IdObra.Trim())}?tab=ovp");
+
+    private List<AvisoFechaOvp> GetAvisosFechasOvp()
     {
-        if (solicitudes is null) return Enumerable.Empty<Solicitud>();
+        var avisos = new List<AvisoFechaOvp>();
+        foreach (var licencia in licenciasOvp.Where(o => o.RequiereOVP && DebeMostrarAvisoOvp(o)))
+        {
+            AgregarAviso(licencia.FechaInicioOVP, "Inicio de OVP");
+            AgregarAviso(licencia.FechaFinOVP, "Fin de OVP");
 
-        int diasAviso = AvisoTiempoContenedorDias;
-        var param = parametros?.FirstOrDefault();
-        int estadoFinalizadoId = param?.EstadoFinalizado ?? 5;
-        int estadoReprogramacionId = param?.EstadoReprogramacion ?? 6;
+            void AgregarAviso(DateTime? fecha, string tipo)
+            {
+                if (fecha is null) return;
+                var dias = (fecha.Value.Date - DateTime.Today).Days;
+                if (dias is 0 or 1)
+                    avisos.Add(new AvisoFechaOvp(licencia, fecha.Value.Date, $"{tipo}: {(dias == 0 ? "hoy" : "mañana")}"));
+            }
+        }
+        return avisos.OrderBy(a => a.Fecha).ThenBy(a => a.Licencia.IdObra).ToList();
+    }
 
-        return solicitudes.Where(s =>
-            s.RequiereOVP &&
-            s.FechaFinOVP.HasValue &&
-            s.Estado != 5 && s.Estado != 6 &&
-            s.Estado != estadoFinalizadoId && s.Estado != estadoReprogramacionId &&
-            !EsEstadoAnulado(s.Estado) &&
-            !(s.EstadoDescripcion != null && s.EstadoDescripcion.Contains("Finaliz", StringComparison.OrdinalIgnoreCase)) &&
-            (DateTime.Today >= s.FechaFinOVP.Value.Date.AddDays(-diasAviso) && DateTime.Today <= s.FechaFinOVP.Value.Date)
-        );
+    private bool DebeMostrarAvisoOvp(ObrasOVP licencia)
+    {
+        var obra = obras?.FirstOrDefault(o => string.Equals(o.Codigo?.Trim(), licencia.IdObra?.Trim(), StringComparison.OrdinalIgnoreCase));
+        if (obra?.Finalizada == true) return false;
+        if (obra is null || solicitudes is null) return true;
+
+        bool Coincide(ObrasOVP otra) =>
+            string.Equals(otra.IdObra?.Trim(), licencia.IdObra?.Trim(), StringComparison.OrdinalIgnoreCase)
+            && string.Equals(otra.NumLicenciaOVP?.Trim() ?? string.Empty, licencia.NumLicenciaOVP?.Trim() ?? string.Empty, StringComparison.OrdinalIgnoreCase)
+            && otra.FechaInicioOVP?.Date == licencia.FechaInicioOVP?.Date
+            && otra.FechaFinOVP?.Date == licencia.FechaFinOVP?.Date;
+
+        // La solicitud guarda número y fechas, no el identificador de la licencia.
+        // Si existen licencias indistinguibles, no ocultar un aviso equivocado.
+        if (licenciasOvp.Count(Coincide) != 1) return true;
+        return !solicitudes.Any(s => s.IdCliente == obra.IdObra && s.RequiereOVP && !EsEstadoAnulado(s.Estado)
+            && string.Equals(s.NumLicenciaOVP?.Trim() ?? string.Empty, licencia.NumLicenciaOVP?.Trim() ?? string.Empty, StringComparison.OrdinalIgnoreCase)
+            && s.FechaInicioOVP?.Date == licencia.FechaInicioOVP?.Date
+            && s.FechaFinOVP?.Date == licencia.FechaFinOVP?.Date);
+    }
+
+    private IEnumerable<ObrasOVP> GetOvpARetirar()
+    {
+        var diasAviso = Math.Max(1, AvisoTiempoContenedorDias);
+        return licenciasOvp.Where(o => o.RequiereOVP && o.FechaFinOVP.HasValue
+            && DateTime.Today >= o.FechaFinOVP.Value.Date.AddDays(-diasAviso));
     }
 
     private IEnumerable<Obra> GetObrasClientesBloqueados()
@@ -899,7 +963,7 @@
     }
 
     private IEnumerable<Solicitud> GetObservacionesConductor() => solicitudes?
-        .Where(s => !string.IsNullOrWhiteSpace(s.ObservacionesConductor))
+        .Where(s => !string.IsNullOrWhiteSpace(s.ObservacionesConductor) && !s.ObservacionesConductorLeidas)
         .OrderByDescending(s => s.FechaActualizacion ?? s.FechaSolicitud)
         ?? Enumerable.Empty<Solicitud>();
 
@@ -1044,11 +1108,15 @@
     {
         if (!firstRender) return;
 
+        // Conservamos el token antes de cualquier espera: la página puede desecharse
+        // mientras se cargan los datos iniciales.
+        var cancellationToken = cancelacionRefresco.Token;
+
         // Deja que el panel se pinte antes de iniciar las llamadas de red.
         await SetupHeadersAsync();
         _ = SincronizarAusenciasAsync();
         await LoadDataAsync();
-        tareaRefrescoAutomatico = RefrescarInicioPeriodicamenteAsync(cancelacionRefresco.Token);
+        tareaRefrescoAutomatico = RefrescarInicioPeriodicamenteAsync(cancellationToken);
     }
 
     private async Task RefrescarInicioPeriodicamenteAsync(CancellationToken cancellationToken)
@@ -1120,7 +1188,8 @@
         try
         {
             loading = true;
-            _ = ProcesarAlbaranesPendientesAsync();
+            if (GeneracionAutomaticaAlbaranesActiva)
+                _ = ProcesarAlbaranesPendientesAsync();
 
             var operariosTask = Http.GetFromJsonAsync<List<Operario>>("api/operarios");
             var solicitudesTask = Http.GetFromJsonAsync<List<Solicitud>>("api/solicitudes");
@@ -1129,7 +1198,8 @@
             var parametrosTask = Http.GetFromJsonAsync<List<Parametro>>("api/parametros");
             var estadosTask = Http.GetFromJsonAsync<List<EstadoSolicitud>>("api/estadosSolicitud");
             var tareasTask = Http.GetFromJsonAsync<List<Tarea>>("api/tareas");
-            await Task.WhenAll(operariosTask, solicitudesTask, clientesTask, obrasTask, parametrosTask, estadosTask, tareasTask);
+            var licenciasOvpTask = Http.GetFromJsonAsync<List<ObrasOVP>>("api/obras-ovp");
+            await Task.WhenAll(operariosTask, solicitudesTask, clientesTask, obrasTask, parametrosTask, estadosTask, tareasTask, licenciasOvpTask);
             operarios = await operariosTask;
             solicitudes = await solicitudesTask;
             clientes = await clientesTask;
@@ -1137,6 +1207,7 @@
             parametros = await parametrosTask;
             estadosList = await estadosTask;
             tareasList = await tareasTask;
+            licenciasOvp = await licenciasOvpTask ?? [];
             _ = CargarConfirmacionesPeriodicidadEnSegundoPlanoAsync();
 
             comboOperarios = new List<Operario> { new Operario { IdOperario = -1, Nombre = "Todos los conductores" } };

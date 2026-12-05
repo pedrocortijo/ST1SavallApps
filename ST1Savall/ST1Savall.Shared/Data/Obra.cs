@@ -98,5 +98,8 @@ public class Obra
     [MaxLength(100)]
     public string? Encargado { get; set; }
 
+    public string? ContactoAlternativo { get; set; }
+    public string? TelefonoContactoAlternativo { get; set; }
+
     public string? Observaciones { get; set; }
 }

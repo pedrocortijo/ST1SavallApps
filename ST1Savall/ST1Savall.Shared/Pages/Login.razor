@@ -73,7 +73,7 @@
                     Http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", result.AccessToken);
 
                     // Notify AuthenticationStateProvider via IAuthService
-                    await AuthService.LoginAsync(input.Email, result.AccessToken);
+                    await AuthService.LoginAsync(input.Email, result.AccessToken, result.RefreshToken);
 
                     var users = await Http.GetFromJsonAsync<List<ApplicationUserDto>>("api/users") ?? [];
                     var user = users.FirstOrDefault(u => string.Equals(u.Email, input.Email, StringComparison.OrdinalIgnoreCase));

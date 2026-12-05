@@ -33,10 +33,13 @@ public sealed class AlbaranesCorreoController(SageGestionDbContext sage, Applica
         var contactosEnvio = await sage.ContlfCli.AsNoTracking()
             .Where(contacto => contacto.Vista && codigos.Contains(contacto.Cliente.Trim()))
             .ToListAsync(ct);
+        var obrasAux = (await app.ObrasAux.AsNoTracking().ToListAsync(ct))
+            .ToDictionary(x => x.Codigo.Trim(), StringComparer.OrdinalIgnoreCase);
         return cabeceras.Select(a =>
         {
             var c = clientes.FirstOrDefault(c => c.Codigo == a.CLIENTE && c.Clienteerp == a.CLIENTEERP)
                 ?? clientes.FirstOrDefault(c => c.Codigo == a.CLIENTE);
+            obrasAux.TryGetValue(a.OBRA?.Trim() ?? string.Empty, out var aux);
             return new AlbaranCorreo
             {
                 Empresa = a.EMPRESA?.Trim() ?? string.Empty,
@@ -44,7 +47,9 @@ public sealed class AlbaranesCorreoController(SageGestionDbContext sage, Applica
                 Serie = a.LETRA?.Trim() ?? string.Empty,
                 Fecha = a.FECHA,
                 Cliente = c?.Nombre?.Trim() ?? a.CLIENTE?.Trim() ?? string.Empty,
-                Email = ObtenerDestinatarios(contactosEnvio.Where(contacto => contacto.Cliente.Trim() == a.CLIENTE.Trim())),
+                Email = string.Join("; ", ObtenerDireccionesValidas(contactosEnvio
+                    .Where(contacto => contacto.Cliente.Trim() == a.CLIENTE.Trim())
+                    .Select(contacto => contacto.Email).Concat(CorreosObra(aux)))),
                 Obra = a.OBRA?.Trim() ?? string.Empty,
                 Total = a.TOTALDOC
             };
@@ -96,10 +101,13 @@ public sealed class AlbaranesCorreoController(SageGestionDbContext sage, Applica
                 .Where(contacto => contacto.Cliente.Trim() == a.CLIENTE.Trim() && contacto.Vista)
                 .Select(contacto => contacto.Email)
                 .ToListAsync();
-            var correos = ObtenerDireccionesValidas(destinatarios);
+            var codigoObra = a.OBRA?.Trim();
+            var aux = string.IsNullOrWhiteSpace(codigoObra) ? null : await app.ObrasAux.AsNoTracking()
+                .FirstOrDefaultAsync(x => x.Codigo == codigoObra);
+            var correos = ObtenerDireccionesValidas(destinatarios.Concat(CorreosObra(aux)));
             destino = string.Join("; ", correos);
             if (correos.Count == 0)
-                return Ok(new ResultadoAlbaranCorreo(etiqueta, destino, false, "El cliente no tiene contactos de envío de albaranes (VISTA = 1) con un correo válido."));
+                return Ok(new ResultadoAlbaranCorreo(etiqueta, destino, false, "No hay correos válidos entre los contactos de envío del cliente y los encargados de la obra."));
             var lineas = await sage.LineasAlbaranesVenta.AsNoTracking().Where(l => l.EMPRESA == a.EMPRESA
                 && l.NUMERO == a.NUMERO && l.LETRA == a.LETRA).OrderBy(l => l.LINIA).ToListAsync();
             if (lineas.Count == 0)
@@ -109,7 +117,7 @@ public sealed class AlbaranesCorreoController(SageGestionDbContext sage, Applica
             var tipoIva = await sage.TipoIva.AsNoTracking().FirstOrDefaultAsync(t => t.Codigo.Trim() == lineas[0].TIPO_IVA.Trim());
             var carpeta = Path.GetFullPath(p.PathDocumentos.Trim());
             Directory.CreateDirectory(carpeta);
-            var nombrePdf = $"ALBARAN_{NombreSeguro(a.EMPRESA)}_{NombreSeguro(a.LETRA)}_{NombreSeguro(a.NUMERO)}.pdf";
+            var nombrePdf = AlbaranPdfArchivo.Nombre(a.EMPRESA, a.LETRA, a.NUMERO);
             var rutaPdf = Path.Combine(carpeta, nombrePdf);
             var serieAlbaran = a.LETRA.Trim();
             var numeroAlbaran = a.NUMERO.Trim();
@@ -127,7 +135,7 @@ public sealed class AlbaranesCorreoController(SageGestionDbContext sage, Applica
             var rutaFirma = solicitud?.FirmaPath;
             if (string.IsNullOrWhiteSpace(rutaFirma) && idSolicitud > 0 && !string.IsNullOrWhiteSpace(p.PathFirmas))
                 rutaFirma = Path.Combine(p.PathFirmas.Trim(), $"{idSolicitud}.png");
-            var contenedoresEntregados = string.Join(", ", solicitudes.SelectMany(s => new[] { s.CodigoEntrega, s.CodigoAmbosEntrega })
+            var contenedoresEntregados = string.Join(", ", solicitudes.SelectMany(s => new[] { s.CodigoEntrega, s.CodigoAmbosEntrega, s.Codigo3Entrega, s.Codigo4Entrega })
                 .Where(codigo => !string.IsNullOrWhiteSpace(codigo)).Select(codigo => codigo!.Trim()).Distinct(StringComparer.OrdinalIgnoreCase));
             var contenedoresRetirados = string.Join(", ", solicitudes.SelectMany(s => new[] { s.CodigoRecogida, s.CodigoAmbosRecogida })
                 .Where(codigo => !string.IsNullOrWhiteSpace(codigo)).Select(codigo => codigo!.Trim()).Distinct(StringComparer.OrdinalIgnoreCase));
@@ -183,6 +191,9 @@ public sealed class AlbaranesCorreoController(SageGestionDbContext sage, Applica
         }
     }
 
+    private static IEnumerable<string?> CorreosObra(ObrasAux? aux) =>
+        aux is null ? Array.Empty<string?>() : new[] { aux.EmailEncargado1, aux.EmailEncargado2 };
+
     private static string ObtenerDestinatarios(IEnumerable<ContlfCliSage50> contactos) =>
         string.Join("; ", ObtenerDireccionesValidas(contactos.Select(contacto => contacto.Email)));
 
@@ -194,8 +205,6 @@ public sealed class AlbaranesCorreoController(SageGestionDbContext sage, Applica
         .ToList();
 
     private static string E(string? valor) => WebUtility.HtmlEncode(valor?.Trim() ?? "");
-    private static string NombreSeguro(string? valor) => string.Concat((valor ?? string.Empty).Trim()
-        .Select(caracter => Path.GetInvalidFileNameChars().Contains(caracter) ? '_' : caracter));
     private static string N(decimal valor) => valor.ToString("N2", CultureInfo.GetCultureInfo("es-ES"));
     private static string Documento(string empresa, AlbaranVentaSage50 a, ClienteSage50 c, List<LineaAlbaranVentaSage50> lineas)
     {

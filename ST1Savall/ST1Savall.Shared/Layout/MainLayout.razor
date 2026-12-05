@@ -12,6 +12,8 @@
 @inject ST1Savall.Shared.Services.IApiEndpointConfiguration ApiEndpoint
 
 <style>
+    .confirmar-cierre-sesion, .confirmar-cierre-sesion .dxbl-popup-header, .confirmar-cierre-sesion .dxbl-popup-body, .confirmar-cierre-sesion .dxbl-popup-footer, .confirmar-cierre-sesion .dxbl-popup-content { background-color: #b42318 !important; color: #fff !important; }
+    .confirmar-cierre-sesion .dxbl-popup-header *, .confirmar-cierre-sesion .dxbl-popup-body { color: #fff !important; }
     .api-server-label.api-conectada { color: var(--bs-success-text-emphasis); }
     .api-server-label.api-desconectada { color: var(--bs-danger-text-emphasis); }
     html.theme-blazing-dark .api-server-label.api-conectada, html.theme-fluent-dark .api-server-label.api-conectada { color: #75e6a0 !important; }
@@ -22,7 +24,7 @@
     <Drawer @ref="drawer" DrawerHeader="drawerHeader">
         <DrawerBody>
             <div class="w-100">
-                <NavMenu></NavMenu>
+                <NavMenu OnCerrarSesion="SolicitarCierreSesion"></NavMenu>
             </div>
         </DrawerBody>
         <DrawerTarget>
@@ -43,24 +45,12 @@
                 </div>
 
                 <div class="header-session-actions">
-                    @if (new Uri(NavigationManager.Uri).LocalPath != "/")
-                    {
-                        <NavLink
-                            href="/"
-                            class="button-link hidden">
-                                <DxButton RenderStyle="@ButtonRenderStyle.Dark" 
-                                Text="Volver al inicio" 
-                                RenderStyleMode="@ButtonRenderStyleMode.Text" 
-                                CssClass="menu-button-nav" 
-                                IconCssClass="oi oi-arrow-left"></DxButton>
-                        </NavLink>
-                    }
                     <AuthorizeView>
                         <Authorized>
                             <NavLink href="@ManageUrl" class="button-link display-desktop">
                                     <DxButton RenderStyle="@ButtonRenderStyle.Dark" Text="@context.User.Identity?.Name" RenderStyleMode="@ButtonRenderStyleMode.Text" CssClass="menu-button-nav" IconCssClass="oi oi-person"></DxButton>
                             </NavLink>
-                            <DxButton RenderStyle="@ButtonRenderStyle.Dark" Click="HandleLogout" Text="Cerrar sesión" RenderStyleMode="@ButtonRenderStyleMode.Text" CssClass="menu-button-nav display-desktop" IconCssClass="oi oi-account-logout"></DxButton>
+                            <DxButton RenderStyle="@ButtonRenderStyle.Dark" Click="SolicitarCierreSesion" Text="Cerrar sesión" RenderStyleMode="@ButtonRenderStyleMode.Text" CssClass="menu-button-nav display-desktop" IconCssClass="oi oi-account-logout"></DxButton>
                         </Authorized>
                         <NotAuthorized>
                             <NavLink href="@LoginUrl" class="button-link display-desktop">
@@ -88,13 +78,26 @@
     </Drawer>
 </div>
 
+<DxPopup CssClass="confirmar-cierre-sesion" @bind-Visible="confirmarCierreSesion" HeaderText="Cerrar sesión" ShowFooter="true" Width="400px" HorizontalAlignment="HorizontalAlignment.Center" VerticalAlignment="VerticalAlignment.Center">
+    <BodyContentTemplate><div class="pt-3">¿Está seguro de que desea cerrar la sesión?</div></BodyContentTemplate>
+    <FooterContentTemplate>
+        <div class="d-flex justify-content-end gap-2 w-100">
+            <button type="button" class="btn btn-outline-light" autofocus @onclick="() => confirmarCierreSesion = false">No</button>
+            <DxButton Text="Sí" RenderStyle="ButtonRenderStyle.Primary" Click="HandleLogout" />
+        </div>
+    </FooterContentTemplate>
+</DxPopup>
+
 @code {
+    private bool confirmarCierreSesion;
+    private void SolicitarCierreSesion() => confirmarCierreSesion = true;
     private bool apiConectada;
     private string LoginUrl => "login";
     private string ManageUrl => FormFactor.GetPlatform() == "Web" ? "Account/Manage" : "settings";
 
     private async Task HandleLogout()
     {
+        confirmarCierreSesion = false;
         await AuthService.LogoutAsync();
         NavigationManager.NavigateTo("/");
     }
@@ -116,6 +119,7 @@
         currentUrl = NavigationManager.ToBaseRelativePath(NavigationManager.Uri);
         NavigationManager.LocationChanged += OnLocationChanged;
 
+
         try {
             var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
             displayName = await UserDisplayService.GetUserDisplayNameAsync(authState.User);
@@ -129,6 +133,13 @@
             var parametros = await Http.GetFromJsonAsync<List<ST1Savall.Shared.Data.Parametro>>("api/parametros");
             apiConectada = true;
             var empresa = parametros?.FirstOrDefault()?.Empresa;
+            var respuestaEmpresaSage = await Http.GetAsync("api/parametros/sage/seleccion");
+            if (respuestaEmpresaSage.IsSuccessStatusCode && respuestaEmpresaSage.Content.Headers.ContentLength is > 0)
+            {
+                var empresaSage = await respuestaEmpresaSage.Content.ReadFromJsonAsync<ST1Savall.Shared.Data.SageEmpresaConexion>();
+                if (!string.IsNullOrWhiteSpace(empresaSage?.NombreEmpresa))
+                    empresa = empresaSage.NombreEmpresa;
+            }
             if (!string.IsNullOrWhiteSpace(empresa)) {
                 companyName = empresa;
             }

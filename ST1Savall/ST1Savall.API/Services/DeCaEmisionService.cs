@@ -105,7 +105,7 @@ public sealed class DeCaEmisionService(
             if (!cubicajeM3.HasValue)
             {
                 var serieContenedor = string.Equals(tipoOperacion, "ENTREGA", StringComparison.OrdinalIgnoreCase)
-                    ? (solicitud.CodigoEntrega ?? solicitud.CodigoAmbosEntrega)
+                    ? (solicitud.CodigoEntrega ?? solicitud.CodigoAmbosEntrega ?? solicitud.Codigo3Entrega ?? solicitud.Codigo4Entrega)
                     : (solicitud.CodigoRecogida ?? solicitud.CodigoAmbosRecogida);
 
                 if (!string.IsNullOrWhiteSpace(serieContenedor))
@@ -286,7 +286,7 @@ public sealed class DeCaEmisionService(
             DescripcionCarga = esEntrega ? "Contenedores de obra vacíos" : $"RCDs ({solicitud.TipoResiduo ?? "Escombros"})",
             CubicajeM3 = solicitud.CubicajeM3DeCa,
             Contenedores = esEntrega
-                ? string.Join(", ", new[] { solicitud.CodigoEntrega, solicitud.CodigoAmbosEntrega }.Where(c => !string.IsNullOrWhiteSpace(c)))
+                ? string.Join(", ", new[] { solicitud.CodigoEntrega, solicitud.CodigoAmbosEntrega, solicitud.Codigo3Entrega, solicitud.Codigo4Entrega }.Where(c => !string.IsNullOrWhiteSpace(c)))
                 : string.Join(", ", new[] { solicitud.CodigoRecogida, solicitud.CodigoAmbosRecogida }.Where(c => !string.IsNullOrWhiteSpace(c)))
         };
     }

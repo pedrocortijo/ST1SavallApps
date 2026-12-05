@@ -66,7 +66,7 @@ public class ObrasController : ControllerBase
                 Finalizada = so.Terminada,
                 Visible = so.Posicion == 0,
                 Posicion = so.Posicion,
-                Nima = so.Libre3.Trim(),
+                Nima = so.Usuario.Trim(),
                 Tarifa = so.Tarifa.Trim(),
                 Zona = so.Zona.Trim(),
                 ZonaDescripcion = zonasPorCodigo.GetValueOrDefault(so.Zona.Trim()),
@@ -77,6 +77,8 @@ public class ObrasController : ControllerBase
                 Movil = so.Movil.Trim(),
                 Cliente = so.Cliente.Trim(),
                 Encargado = so.Encargado.Trim(),
+                ContactoAlternativo = so.Libre3?.Trim(),
+                TelefonoContactoAlternativo = so.Fax?.Trim(),
                 Observaciones = so.Observacio
             };
 
@@ -124,7 +126,7 @@ public class ObrasController : ControllerBase
             Finalizada = so.Terminada,
             Visible = so.Posicion == 0,
             Posicion = so.Posicion,
-            Nima = so.Libre3.Trim(),
+            Nima = so.Usuario.Trim(),
             Tarifa = so.Tarifa.Trim(),
             Zona = so.Zona.Trim(),
             Libre1 = so.Libre1?.Trim(),
@@ -133,6 +135,8 @@ public class ObrasController : ControllerBase
             Movil = so.Movil.Trim(),
             Cliente = so.Cliente.Trim(),
             Encargado = so.Encargado.Trim(),
+            ContactoAlternativo = so.Libre3?.Trim(),
+            TelefonoContactoAlternativo = so.Fax?.Trim(),
             Observaciones = so.Observacio
         };
 
@@ -211,7 +215,8 @@ public class ObrasController : ControllerBase
             Vista = obra.Visible ?? true,
             Libre1 = obra.Libre1 ?? "",
             Libre2 = obra.Libre2 ?? "",
-            Libre3 = obra.Nima ?? "",
+            Usuario = obra.Nima ?? "",
+            Libre3 = obra.ContactoAlternativo ?? "",
             Observacio = obra.Observaciones,
             Created = DateTime.Now,
             Modified = DateTime.Now,
@@ -308,7 +313,8 @@ public class ObrasController : ControllerBase
         so.Vista = obra.Visible ?? true;
         if (obra.Libre1 != null) so.Libre1 = obra.Libre1;
         if (obra.Libre2 != null) so.Libre2 = obra.Libre2;
-        so.Libre3 = obra.Nima ?? "";
+        so.Usuario = obra.Nima ?? "";
+        if (obra.ContactoAlternativo != null) so.Libre3 = obra.ContactoAlternativo;
         so.Observacio = obra.Observaciones;
         so.Modified = DateTime.Now;
 
@@ -381,7 +387,7 @@ public class ObrasController : ControllerBase
             ("Teléfono", obra.Telefono, 15),
             ("Móvil", obra.Movil, 15),
             ("Encargado", obra.Encargado, 30),
-            ("NIMA", obra.Nima, 30),
+            ("NIMA", obra.Nima, 15),
             ("Cliente", obra.Cliente, 8)
         };
 

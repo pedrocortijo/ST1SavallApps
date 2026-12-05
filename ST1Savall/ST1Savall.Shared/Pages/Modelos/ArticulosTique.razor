@@ -1,0 +1,114 @@
+@page "/modelos/articulos-tique"
+@using System.Net.Http.Json
+@using ST1Savall.Shared.Data
+@inject HttpClient Http
+@inject AuthenticationStateProvider AuthStateProvider
+
+<PageTitle>Asociar Artículos-Tique</PageTitle>
+<div class="container-fluid py-0">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div><h2 class="fw-bold text-primary mb-1">Asociar Artículos-Tique</h2><p class="text-muted mb-0">Relacione el número de producto del tique con el artículo de Sage.</p></div>
+        <NavLink href="/" class="btn btn-outline-secondary btn-sm">Volver a Inicio</NavLink>
+    </div>
+    @if (!string.IsNullOrWhiteSpace(error)) { <div class="alert alert-danger" role="alert">@error</div> }
+    <div class="card mb-3"><div class="card-body">
+        <h3 class="h5">@(editandoId.HasValue ? "Editar asociación" : "Nueva asociación")</h3>
+        <div class="row g-3 align-items-end">
+            <div class="col-md-3"><label class="form-label" for="numeroProducto">Nº producto del tique</label><input id="numeroProducto" class="form-control" @bind="numeroProducto" maxlength="20" inputmode="numeric" placeholder="000025" /></div>
+            <div class="col-md-6"><label class="form-label">Artículo de Sage</label><DxComboBox Data="@articulos" TData="ArticuloSage50" TValue="string" TextFieldName="Descripcion" ValueFieldName="Codigo" @bind-Value="codigoArticulo" SearchMode="ListSearchMode.AutoSearch" SearchFilterCondition="ListSearchFilterCondition.Contains" NullText="Seleccione un artículo..." /></div>
+            <div class="col-md-3 d-flex gap-2"><button class="btn btn-primary" @onclick="GuardarAsync" disabled="@ocupado">Guardar</button><button class="btn btn-outline-secondary" @onclick="Limpiar" disabled="@ocupado">Cancelar</button></div>
+        </div>
+    </div></div>
+    @if (cargando) { <p>Cargando asociaciones...</p> }
+    else
+    {
+        <div class="card shadow-sm border-0" style="border-radius: 12px; min-width: 0;">
+            <div class="card-body p-0" style="min-width: 0;">
+                <DxGrid Data="@asociaciones" KeyFieldName="Id" CssClass="w-100"
+                        ColumnResizeMode="GridColumnResizeMode.NextColumn"
+                        HorizontalScrollBarMode="ScrollBarMode.Auto"
+                        PagerPosition="GridPagerPosition.Bottom" PageSize="20"
+                        AllowSort="true" ShowFilterRow="true" ShowSearchBox="true"
+                        SearchBoxNullText="Buscar asociación...">
+                    <Columns>
+                        <DxGridCommandColumn Caption="Acciones" Width="150px" NewButtonVisible="false" EditButtonVisible="false" DeleteButtonVisible="false">
+                            <CellDisplayTemplate>
+                                @{
+                                    var item = (ArticuloTique)context.DataItem;
+                                    <div class="d-flex gap-1">
+                                        <button type="button" class="btn btn-sm btn-outline-primary" title="Editar" aria-label="Editar asociación" @onclick="() => Editar(item)" disabled="@ocupado"><i class="oi oi-pencil"></i></button>
+                                        <button type="button" class="btn btn-sm btn-outline-danger" title="Borrar" aria-label="Borrar asociación" @onclick="() => confirmarEliminacion = item" disabled="@ocupado"><i class="oi oi-trash me-1"></i>Borrar</button>
+                                    </div>
+                                }
+                            </CellDisplayTemplate>
+                        </DxGridCommandColumn>
+                        <DxGridDataColumn FieldName="NumeroProducto" Caption="Nº producto del tique" Width="25%" />
+                        <DxGridDataColumn FieldName="CodigoArticuloSage" Caption="Artículo de Sage">
+                            <CellDisplayTemplate>@Descripcion(((ArticuloTique)context.DataItem).CodigoArticuloSage)</CellDisplayTemplate>
+                        </DxGridDataColumn>
+                    </Columns>
+                </DxGrid>
+            </div>
+        </div>
+    }
+</div>
+<DxPopup Visible="@(confirmarEliminacion is not null)" VisibleChanged="@(visible => { if (!visible) confirmarEliminacion = null; })" HeaderText="Eliminar asociación" ShowFooter="true" Width="420px">
+    <BodyContentTemplate><p>¿Desea eliminar la asociación del producto @confirmarEliminacion?.NumeroProducto?</p></BodyContentTemplate>
+    <FooterContentTemplate><div class="d-flex justify-content-end gap-2 w-100"><DxButton Text="Cancelar" Click="() => confirmarEliminacion = null" /><DxButton Text="Eliminar" RenderStyle="ButtonRenderStyle.Danger" Click="EliminarAsync" /></div></FooterContentTemplate>
+</DxPopup>
+
+@code {
+    private List<ArticuloTique> asociaciones = [];
+    private List<ArticuloSage50> articulos = [];
+    private ArticuloTique? confirmarEliminacion;
+    private int? editandoId;
+    private string numeroProducto = "";
+    private string? codigoArticulo;
+    private string? error;
+    private bool cargando = true, ocupado;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var state = await AuthStateProvider.GetAuthenticationStateAsync();
+            var token = state.User.FindFirst("token")?.Value;
+            if (!string.IsNullOrWhiteSpace(token)) Http.DefaultRequestHeaders.Authorization = new("Bearer", token);
+            articulos = await Http.GetFromJsonAsync<List<ArticuloSage50>>("api/articulos-sage50/residuos") ?? [];
+            await CargarAsync();
+        }
+        catch (Exception ex) { error = $"No se han podido cargar las asociaciones: {ex.Message}"; }
+        finally { cargando = false; }
+    }
+    private async Task CargarAsync() => asociaciones = await Http.GetFromJsonAsync<List<ArticuloTique>>("api/articulos-tique") ?? [];
+    private string Descripcion(string codigo) => articulos.FirstOrDefault(x => string.Equals(x.Codigo, codigo, StringComparison.OrdinalIgnoreCase))?.Descripcion ?? codigo;
+    private void Editar(ArticuloTique item) { editandoId = item.Id; numeroProducto = item.NumeroProducto; codigoArticulo = item.CodigoArticuloSage; error = null; }
+    private void Limpiar() { editandoId = null; numeroProducto = ""; codigoArticulo = null; error = null; }
+    private async Task GuardarAsync()
+    {
+        if (string.IsNullOrWhiteSpace(numeroProducto) || string.IsNullOrWhiteSpace(codigoArticulo)) { error = "Indique el número de producto y seleccione un artículo de Sage."; return; }
+        try
+        {
+            ocupado = true; error = null;
+            var item = new ArticuloTique { NumeroProducto = numeroProducto.Trim(), CodigoArticuloSage = codigoArticulo };
+            using var response = editandoId.HasValue ? await Http.PutAsJsonAsync($"api/articulos-tique/{editandoId}", item) : await Http.PostAsJsonAsync("api/articulos-tique", item);
+            if (!response.IsSuccessStatusCode) { error = await MensajeErrorAsync(response); return; }
+            Limpiar(); await CargarAsync();
+        }
+        catch (Exception ex) { error = $"No se ha podido guardar: {ex.Message}"; }
+        finally { ocupado = false; }
+    }
+    private async Task EliminarAsync()
+    {
+        if (confirmarEliminacion is null) return;
+        try { ocupado = true; using var response = await Http.DeleteAsync($"api/articulos-tique/{confirmarEliminacion.Id}"); if (!response.IsSuccessStatusCode) { error = await MensajeErrorAsync(response); return; } confirmarEliminacion = null; await CargarAsync(); }
+        catch (Exception ex) { error = $"No se ha podido eliminar: {ex.Message}"; }
+        finally { ocupado = false; }
+    }
+    private static async Task<string> MensajeErrorAsync(HttpResponseMessage response)
+    {
+        try { var contenido = await response.Content.ReadFromJsonAsync<RespuestaError>(); if (!string.IsNullOrWhiteSpace(contenido?.Message)) return contenido.Message; } catch { }
+        return $"La operación no se ha podido completar (HTTP {(int)response.StatusCode}).";
+    }
+    private sealed class RespuestaError { public string? Message { get; set; } }
+}

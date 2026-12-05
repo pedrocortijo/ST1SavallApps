@@ -25,8 +25,8 @@
         </div>
     }
 
-    <div class="card shadow-sm">
-        <div class="card-body p-0">
+    <div class="card shadow-sm w-100" style="min-width: 0; max-width: 100%;">
+        <div class="card-body p-0" style="min-width: 0; overflow-x: auto;">
             @if (clientes == null)
             {
                 <div class="p-5 text-center">
@@ -39,10 +39,13 @@
             else
             {
                 <DxGrid Data="@clientes"
+                        CssClass="w-100"
+                        HorizontalScrollBarMode="ScrollBarMode.Auto"
                         KeyFieldName="Key"
                         PagerVisible="false"
                         PageSize="100"
                         AllowSort="true"
+                        CustomizeElement="OnCustomizeElement"
                         ShowFilterRow="false"
                         ShowSearchBox="true"
                         SearchBoxNullText="Buscar por código, nombre, CIF, dirección o población..."
@@ -50,7 +53,7 @@
                         SearchText="@textoBusqueda"
                         SearchTextChanged="OnGridSearchTextChanged">
                     <Columns>
-                        <DxGridCommandColumn Width="80px" NewButtonVisible="false" EditButtonVisible="false" DeleteButtonVisible="false">
+                        <DxGridCommandColumn Width="8%" MinWidth="80" NewButtonVisible="false" EditButtonVisible="false" DeleteButtonVisible="false">
                             <HeaderTemplate>
                                 <button class="btn btn-sm btn-primary d-flex align-items-center justify-content-center shadow-sm w-100" 
                                         @onclick="NavigateToCreate"
@@ -80,27 +83,14 @@
                                 }
                             </CellDisplayTemplate>
                         </DxGridCommandColumn>
-                        <DxGridDataColumn FieldName="Codigo" Caption="Código" Width="80px" />
-                        <DxGridDataColumn FieldName="Nombre" Caption="Nombre Comercial"  />
-                        <DxGridDataColumn FieldName="Cif" Caption="CIF" Width="100px" />
-                        <DxGridDataColumn FieldName="Direccion" Caption="Dirección" Width="250px" />
-                        <DxGridDataColumn FieldName="Poblacion" Caption="Población" Width="200px"/>
+                        <DxGridDataColumn FieldName="Codigo" Caption="Código" Width="9%" MinWidth="80" />
+                        <DxGridDataColumn FieldName="Nombre" Caption="Nombre Fiscal" Width="21%" MinWidth="150" />
+                        <DxGridDataColumn FieldName="Nombre2" Caption="Nombre Comercial" Width="19%" MinWidth="140" />
+                        <DxGridDataColumn FieldName="Cif" Caption="CIF" Width="10%" MinWidth="90" />
+                        <DxGridDataColumn FieldName="Direccion" Caption="Dirección" Width="19%" MinWidth="130" />
+                        <DxGridDataColumn FieldName="Poblacion" Caption="Población" Width="14%" MinWidth="110" />
                         @* <DxGridDataColumn FieldName="Provincia" Caption="Provincia" /> *@
-                        <DxGridDataColumn FieldName="BloqCli" Caption="Bloq." Width="80px">
-                            <CellDisplayTemplate>
-                                @{
-                                    var item = (ClienteSage50)context.DataItem;
-                                    if (item.BloqCli)
-                                    {
-                                        <span class="badge bg-danger">Sí</span>
-                                    }
-                                    else
-                                    {
-                                        <span class="badge bg-success">No</span>
-                                    }
-                                }
-                            </CellDisplayTemplate>
-                        </DxGridDataColumn>
+
                     </Columns>
                 </DxGrid>
                 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 p-3 border-top">
@@ -143,6 +133,13 @@
 </DxPopup>
 
 @code {
+    private void OnCustomizeElement(GridCustomizeElementEventArgs e)
+    {
+        if (e.ElementType != GridElementType.DataRow && e.ElementType != GridElementType.DataCell) return;
+        if (e.Grid.GetDataItem(e.VisibleIndex) is ClienteSage50 cliente && cliente.BloqCli)
+            e.Style = "background-color: #fde7e9 !important; color: #b42318 !important; font-weight: 700 !important;";
+    }
+
     private List<ClienteSage50>? clientes;
     private string? errorMessage;
     private ClienteSage50? clientePendienteEliminar;

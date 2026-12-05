@@ -7,6 +7,8 @@
 
 <PageTitle>Gestión de Poblaciones</PageTitle>
 
+<SelectorDireccionSimilar @ref="selectorDireccion" />
+
 <div class="container-fluid py-0">
     <div class="d-flex justify-content-between align-items-center mb-4">
         <div>
@@ -174,6 +176,7 @@
 </div>
 
 @code {
+    private SelectorDireccionSimilar? selectorDireccion;
     [Parameter]
     [SupplyParameterFromQuery(Name = "editCodigo")]
     public string? EditCodigo { get; set; }
@@ -415,6 +418,7 @@
         if (!TryParseCoordinate(item.Lati, out var lat) || !TryParseCoordinate(item.Longi, out var lon))
         {
             await ObtenerCoordenadasAsync(item);
+            if (!TryParseCoordinate(item.Lati, out _) || !TryParseCoordinate(item.Longi, out _)) return;
             if (!string.IsNullOrWhiteSpace(item.Codigo) && !string.IsNullOrWhiteSpace(item.Linea) && TryParseCoordinate(item.Lati, out _) && TryParseCoordinate(item.Longi, out _))
             {
                 try
@@ -431,7 +435,7 @@
         var backUrl = !string.IsNullOrEmpty(item.Codigo) && !string.IsNullOrEmpty(item.Linea)
             ? $"/modelos/poblaciones?editCodigo={Uri.EscapeDataString(item.Codigo)}&editLinea={Uri.EscapeDataString(item.Linea)}"
             : "/modelos/poblaciones";
-        var mapsUrl = $"/modelos/contenedores/mapa?address={Uri.EscapeDataString(query)}&title={Uri.EscapeDataString(title)}{latParam}{lonParam}&backUrl={Uri.EscapeDataString(backUrl)}";
+        var mapsUrl = $"/modelos/contenedores/mapa?poblacion=true&address={Uri.EscapeDataString(query)}&title={Uri.EscapeDataString(title)}{latParam}{lonParam}&backUrl={Uri.EscapeDataString(backUrl)}";
         NavigationManager.NavigateTo(mapsUrl);
     }
 
@@ -479,42 +483,14 @@
 
         try
         {
-            var result = await JSRuntime.InvokeAsync<GeocodeResult>("eval", $@"
-                new Promise(async (resolve, reject) => {{
-                    try {{
-                        const codigo = '{Uri.EscapeDataString(item.Codigo ?? "")}';
-                        const poblacion = '{Uri.EscapeDataString(item.Poblacion ?? "")}';
-                        
-                        // Intentar búsqueda estructurada primero
-                        let url = `https://nominatim.openstreetmap.org/search?format=json&postalcode=${{codigo}}&city=${{poblacion}}&country=Spain&limit=1`;
-                        let res = await fetch(url);
-                        let data = await res.json();
-                        
-                        if (data && data.length > 0) {{
-                            resolve({{ latitud: data[0].lat, longitud: data[0].lon }});
-                            return;
-                        }}
-                        
-                        // Si falla, intentar búsqueda libre
-                        url = `https://nominatim.openstreetmap.org/search?format=json&q=${{codigo}}+${{poblacion}}+Spain&limit=1`;
-                        res = await fetch(url);
-                        data = await res.json();
-                        
-                        if (data && data.length > 0) {{
-                            resolve({{ latitud: data[0].lat, longitud: data[0].lon }});
-                        }} else {{
-                            reject('No se encontraron coordenadas para esta población y código postal.');
-                        }}
-                    }} catch (e) {{
-                        reject('Error en la petición: ' + e.message);
-                    }}
-                }})
-            ");
+            var consulta = ST1Savall.MapHelper.BuildNormalizedQuery(item.Poblacion, null, item.Provincia, item.Codigo);
+            var result = await selectorDireccion!.BuscarAsync(consulta, null);
+            if (!result.Encontrada) { errorMessage = result.Mensaje(consulta); return; }
 
             if (result != null)
             {
-                item.Lati = result.Latitud;
-                item.Longi = result.Longitud;
+                item.Lati = result.Latitud.ToString("F6", System.Globalization.CultureInfo.InvariantCulture);
+                item.Longi = result.Longitud.ToString("F6", System.Globalization.CultureInfo.InvariantCulture);
                 errorMessage = null;
                 StateHasChanged();
             }

@@ -13,6 +13,8 @@ public sealed class TiquePesajeAnalisisResponse
 {
     public int IdTiquePesaje { get; set; }
     public string? NumeroAlbaran { get; set; }
+    public string? NumeroProducto { get; set; }
+    public string? CodigoArticuloSage { get; set; }
     public string? Matricula { get; set; }
     public DateTime? Fecha { get; set; }
     public TimeSpan? Hora { get; set; }
@@ -25,6 +27,7 @@ public sealed class TiquePesajeAnalisisResponse
 public sealed class ConfirmarTiquePesajeRequest
 {
     public string? NumeroAlbaran { get; init; }
+    public string? NumeroProducto { get; init; }
     public string? Matricula { get; init; }
     public DateTime? Fecha { get; init; }
     public TimeSpan? Hora { get; init; }

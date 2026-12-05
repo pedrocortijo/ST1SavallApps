@@ -9,6 +9,16 @@
 <PageTitle>Asignación de Tareas</PageTitle>
 
 <div class="container-fluid py-0">
+    <DxPopup @bind-Visible="avisoSaldoVisible" HeaderText="Aviso de saldo de entregas" ShowCloseButton="false" CloseOnOutsideClick="false" Width="500px">
+        <BodyContentTemplate>
+            <p>@avisoSaldoMensaje</p>
+            <p>¿Desea continuar y abrir una nueva solicitud?</p>
+            <div class="d-flex justify-content-end gap-2">
+                <DxButton Text="Cancelar" RenderStyle="ButtonRenderStyle.Secondary" Click="CancelarAvisoSaldo" />
+                <DxButton Text="Continuar" RenderStyle="ButtonRenderStyle.Primary" Click="ContinuarAvisoSaldo" />
+            </div>
+        </BodyContentTemplate>
+    </DxPopup>
     <div class="d-flex justify-content-between align-items-center mb-4">
         <div>
             <h2 class="fw-bold text-primary mb-1">Asignación de Tareas</h2>
@@ -133,6 +143,9 @@
     private Solicitud? selectedSolicitud;
     private string? errorMessage;
     private bool isLoading = true;
+    private bool avisoSaldoVisible;
+    private string? avisoSaldoMensaje;
+    private string? solicitudPendienteUrl;
 
     private List<Tarea>? allTareasList;
     private List<Tarea>? filteredTareasList;
@@ -226,9 +239,42 @@
         StateHasChanged();
     }
 
-    private void CrearSolicitud()
+    private async Task CrearSolicitud()
     {
         if (selectedSolicitud == null || selectedTarea == null) return;
-        NavigationManager.NavigateTo($"/modelos/solicitudes/edit?ObraId={selectedSolicitud.IdCliente}&TareaId={selectedTarea.IdTarea}&ContenedorCodigo={selectedSolicitud.CodigoEntrega}");
+        var url = $"/modelos/solicitudes/edit?ObraId={selectedSolicitud.IdCliente}&TareaId={selectedTarea.IdTarea}&ContenedorCodigo={Uri.EscapeDataString(selectedSolicitud.CodigoEntrega ?? string.Empty)}";
+        var codigo = allObras?.FirstOrDefault(o => o.IdObra == selectedSolicitud.IdCliente)?.Codigo?.Trim();
+        try
+        {
+            if (string.IsNullOrWhiteSpace(codigo)) throw new InvalidOperationException();
+            var obra = await Http.GetFromJsonAsync<ObraComunSage50>($"api/obrascomunsage50/{Uri.EscapeDataString(codigo)}");
+            if (obra is null) throw new InvalidOperationException();
+            if (string.IsNullOrWhiteSpace(obra.Fpag))
+                avisoSaldoMensaje = "La obra no tiene una forma de pago asignada. Indíquela en la ficha de la obra.";
+            else if (obra.Fpag.Trim() == "09")
+            {
+                var resultado = await Http.GetFromJsonAsync<ComprobacionSaldoObra>($"api/entregas-obra/comprobar-solicitud/{Uri.EscapeDataString(codigo)}")
+                    ?? throw new InvalidOperationException();
+                avisoSaldoMensaje = resultado.Aviso;
+            }
+            else avisoSaldoMensaje = null;
+        }
+        catch { avisoSaldoMensaje = "No se ha podido comprobar la forma de pago o el saldo de entregas de la obra."; }
+        if (avisoSaldoMensaje is not null)
+        {
+            solicitudPendienteUrl = url;
+            avisoSaldoVisible = true;
+            return;
+        }
+        NavigationManager.NavigateTo(url);
+    }
+
+    private void CancelarAvisoSaldo() { avisoSaldoVisible = false; solicitudPendienteUrl = null; }
+    private void ContinuarAvisoSaldo()
+    {
+        avisoSaldoVisible = false;
+        var url = solicitudPendienteUrl;
+        solicitudPendienteUrl = null;
+        if (url is not null) NavigationManager.NavigateTo(url);
     }
 }

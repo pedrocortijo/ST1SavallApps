@@ -76,6 +76,22 @@ public sealed class WialonTrackingController(ApplicationDbContext context, Wialo
             estadosAnulados.Add(estadoAnulado);
 
         var estadoIniciado = parametros?.EstadoIniciado ?? 8;
+        var estadosRuta = await context.EstadosSolicitud.AsNoTracking()
+            .Select(e => new { e.IdEstado, e.EstadoServicio, e.Descripcion })
+            .ToListAsync(cancellationToken);
+        estadosFinalizados.AddRange(estadosRuta
+            .Where(e => e.EstadoServicio == EstadoServicio.RutaFinalizada)
+            .Select(e => e.IdEstado)
+            .Except(estadosFinalizados));
+        var estadosRutaObra = estadosRuta
+            .Where(e => e.EstadoServicio == EstadoServicio.RutaObra
+                || (e.EstadoServicio is null && (e.Descripcion ?? "").Contains("iniciado", StringComparison.OrdinalIgnoreCase)))
+            .Select(e => e.IdEstado).ToHashSet();
+        estadosRutaObra.Add(estadoIniciado);
+        var estadosRutaPlanta = estadosRuta
+            .Where(e => e.EstadoServicio == EstadoServicio.RutaPlanta
+                || (e.EstadoServicio is null && (e.Descripcion ?? "").Contains("ruta a planta", StringComparison.OrdinalIgnoreCase)))
+            .Select(e => e.IdEstado).ToHashSet();
         var duracionOperacionPorDefecto = Math.Max(0, parametros?.DuracionOperacionServicioMinutos ?? 20);
         var idsCamion = camiones.Select(c => c.IdCamion).ToList();
         var conductoresPorCamion = await context.Operarios.AsNoTracking()
@@ -86,16 +102,14 @@ public sealed class WialonTrackingController(ApplicationDbContext context, Wialo
         var serviciosPorConductor = await context.Solicitudes.AsNoTracking()
             .Where(s => s.IdConductor.HasValue && idsConductores.Contains(s.IdConductor.Value)
                 && !estadosFinalizados.Contains(s.Estado) && !estadosAnulados.Contains(s.Estado))
-            .OrderBy(s => s.Estado == estadoIniciado ? 0 : 1)
+            .OrderBy(s => estadosRutaObra.Contains(s.Estado) || estadosRutaPlanta.Contains(s.Estado) ? 0 : 1)
             .ThenBy(s => s.FechaHoraInicioPlanificada ?? s.FechaTarea ?? s.FechaSolicitud)
             .Select(s => new
             {
                 s.IdSolicitud,
                 s.IdConductor,
+                s.Estado,
                 s.NombreObra,
-                s.FirmaNombre,
-                s.FirmaDni,
-                s.FirmaPath,
                 s.IdPlantaRegreso,
                 LatitudDestino = s.Latitud ?? s.LatitudObra,
                 LongitudDestino = s.Longitud ?? s.LongitudObra,
@@ -130,11 +144,12 @@ public sealed class WialonTrackingController(ApplicationDbContext context, Wialo
             var servicioAsignado = conductorAsignado is not null
                 && servicioActualPorConductor.TryGetValue(conductorAsignado.IdOperario, out var servicio)
                     ? servicio : null;
-            var servicioFirmado = servicioAsignado is not null
-                && !string.IsNullOrWhiteSpace(servicioAsignado.FirmaNombre)
-                && !string.IsNullOrWhiteSpace(servicioAsignado.FirmaDni)
-                && !string.IsNullOrWhiteSpace(servicioAsignado.FirmaPath);
-            var centralRegreso = servicioFirmado && servicioAsignado?.IdPlantaRegreso is int idCentral
+            var enRutaAPlanta = servicioAsignado is not null && estadosRutaPlanta.Contains(servicioAsignado.Estado);
+            var faseRuta = servicioAsignado is null ? null
+                : enRutaAPlanta ? "Ruta a Planta"
+                : estadosRutaObra.Contains(servicioAsignado.Estado) ? "Ruta a Obra"
+                : null;
+            var centralRegreso = enRutaAPlanta && servicioAsignado?.IdPlantaRegreso is int idCentral
                 && centralesRegreso.TryGetValue(idCentral, out var central)
                     ? central : null;
 
@@ -149,9 +164,9 @@ public sealed class WialonTrackingController(ApplicationDbContext context, Wialo
                     IdServicio = servicioAsignado?.IdSolicitud,
                     NombreObra = servicioAsignado?.NombreObra,
                     NombreConductor = conductorAsignado?.Nombre,
-                    DistanciaRutaMetros = servicioAsignado is null ? null : servicioFirmado ? (servicioAsignado.DistanciaObraDescargaMetros ?? 0) + (servicioAsignado.DistanciaDescargaRegresoMetros ?? 0) : recorridoCompleto ? servicioAsignado.DistanciaTotalMetros : servicioAsignado.DistanciaOrigenObraMetros,
-                    MinutosViajeRuta = servicioAsignado is null ? null : servicioFirmado ? (servicioAsignado.MinutosObraDescarga ?? 0) + (servicioAsignado.MinutosDescargaRegreso ?? 0) : recorridoCompleto ? servicioAsignado.DuracionViajeMinutos : servicioAsignado.MinutosOrigenObra,
-                    FaseRuta = servicioAsignado is null ? null : servicioFirmado ? "Regreso" : "En ruta a obra",
+                    DistanciaRutaMetros = servicioAsignado is null ? null : enRutaAPlanta ? (servicioAsignado.DistanciaObraDescargaMetros ?? 0) + (servicioAsignado.DistanciaDescargaRegresoMetros ?? 0) : recorridoCompleto ? servicioAsignado.DistanciaTotalMetros : servicioAsignado.DistanciaOrigenObraMetros,
+                    MinutosViajeRuta = servicioAsignado is null ? null : enRutaAPlanta ? (servicioAsignado.MinutosObraDescarga ?? 0) + (servicioAsignado.MinutosDescargaRegreso ?? 0) : recorridoCompleto ? servicioAsignado.DuracionViajeMinutos : servicioAsignado.MinutosOrigenObra,
+                    FaseRuta = faseRuta,
                     UnidadWialonId = camion.UnidadWialonId!,
                     NombreUnidad = position.Posicion?.Nombre,
                     Latitud = position.Posicion?.Latitud,
@@ -164,13 +179,13 @@ public sealed class WialonTrackingController(ApplicationDbContext context, Wialo
                     Error = position.Error
                 };
 
-                var latitudDestino = servicioFirmado ? centralRegreso?.Latitud : servicioAsignado?.LatitudDestino;
-                var longitudDestino = servicioFirmado ? centralRegreso?.Longitud : servicioAsignado?.LongitudDestino;
+                var latitudDestino = enRutaAPlanta ? centralRegreso?.Latitud : servicioAsignado?.LatitudDestino;
+                var longitudDestino = enRutaAPlanta ? centralRegreso?.Longitud : servicioAsignado?.LongitudDestino;
                 if (ubicacion.Error is null
                     && ubicacion.Latitud.HasValue && ubicacion.Longitud.HasValue
                     && latitudDestino.HasValue && longitudDestino.HasValue)
                 {
-                    ubicacion.DestinoRestante = servicioFirmado ? centralRegreso?.Nombre ?? "Central" : servicioAsignado?.NombreObra;
+                    ubicacion.DestinoRestante = enRutaAPlanta ? centralRegreso?.Nombre ?? "Central" : servicioAsignado?.NombreObra;
                     try
                     {
                         var tramo = await mapboxDirections.CalcularTramoAsync(
@@ -178,7 +193,7 @@ public sealed class WialonTrackingController(ApplicationDbContext context, Wialo
                             latitudDestino.Value, longitudDestino.Value, cancellationToken: cancellationToken);
                         var distanciaRestante = tramo.DistanciaMetros;
                         var minutosRestantes = (int)Math.Ceiling(tramo.DuracionSegundos / 60d);
-                        if (recorridoCompleto && !servicioFirmado)
+                        if (recorridoCompleto && !enRutaAPlanta)
                         {
                             distanciaRestante += (servicioAsignado.DistanciaObraDescargaMetros ?? 0)
                                 + (servicioAsignado.DistanciaDescargaRegresoMetros ?? 0);
@@ -210,9 +225,9 @@ public sealed class WialonTrackingController(ApplicationDbContext context, Wialo
                     IdServicio = servicioAsignado?.IdSolicitud,
                     NombreObra = servicioAsignado?.NombreObra,
                     NombreConductor = conductorAsignado?.Nombre,
-                    DistanciaRutaMetros = servicioAsignado is null ? null : servicioFirmado ? (servicioAsignado.DistanciaObraDescargaMetros ?? 0) + (servicioAsignado.DistanciaDescargaRegresoMetros ?? 0) : recorridoCompleto ? servicioAsignado.DistanciaTotalMetros : servicioAsignado.DistanciaOrigenObraMetros,
-                    MinutosViajeRuta = servicioAsignado is null ? null : servicioFirmado ? (servicioAsignado.MinutosObraDescarga ?? 0) + (servicioAsignado.MinutosDescargaRegreso ?? 0) : recorridoCompleto ? servicioAsignado.DuracionViajeMinutos : servicioAsignado.MinutosOrigenObra,
-                    FaseRuta = servicioAsignado is null ? null : servicioFirmado ? "Regreso" : "En ruta a obra",
+                    DistanciaRutaMetros = servicioAsignado is null ? null : enRutaAPlanta ? (servicioAsignado.DistanciaObraDescargaMetros ?? 0) + (servicioAsignado.DistanciaDescargaRegresoMetros ?? 0) : recorridoCompleto ? servicioAsignado.DistanciaTotalMetros : servicioAsignado.DistanciaOrigenObraMetros,
+                    MinutosViajeRuta = servicioAsignado is null ? null : enRutaAPlanta ? (servicioAsignado.MinutosObraDescarga ?? 0) + (servicioAsignado.MinutosDescargaRegreso ?? 0) : recorridoCompleto ? servicioAsignado.DuracionViajeMinutos : servicioAsignado.MinutosOrigenObra,
+                    FaseRuta = faseRuta,
                     UnidadWialonId = camion.UnidadWialonId!,
                     Error = ex.Message
                 });

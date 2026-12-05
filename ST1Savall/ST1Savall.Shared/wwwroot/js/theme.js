@@ -1,3 +1,17 @@
+window.getFontSizePreference = function () {
+    try {
+        const value = localStorage.getItem("fontSizePreference");
+        return ["normal", "mediana", "grande"].includes(value) ? value : "normal";
+    } catch { return "normal"; }
+};
+
+window.setFontSizePreference = function (value) {
+    if (!["normal", "mediana", "grande"].includes(value)) value = "normal";
+    try { localStorage.setItem("fontSizePreference", value); } catch { }
+    const sizes = { normal: "", mediana: "calc(100% + 2pt)", grande: "calc(100% + 3pt)" };
+    document.documentElement.style.fontSize = sizes[value];
+};
+
 window.setTheme = function (themeName) {
     try {
         localStorage.setItem("theme", themeName);

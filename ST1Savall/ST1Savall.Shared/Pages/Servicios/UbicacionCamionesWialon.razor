@@ -24,40 +24,45 @@
         <div class="alert alert-danger">@errorMessage</div>
     }
 
-    <div class="card shadow-sm"><div class="card-body p-0">
+    <div class="card shadow-sm w-100" style="min-width: 0; max-width: 100%;"><div class="card-body p-0" style="min-width: 0; overflow-x: auto;">
         @if (cargando)
         {
             <div class="p-5 text-center"><div class="spinner-border text-primary"></div><p class="mt-2 mb-0 text-muted">Consultando Wialon...</p></div>
         }
-        <DxGrid Data="@(ubicaciones ?? [])" KeyFieldName="IdCamion" PageSize="20" AllowSort="true" ShowSearchBox="true" SearchBoxNullText="Buscar camión..." HorizontalScrollBarMode="ScrollBarMode.Auto" style="@(cargando || ubicaciones is null ? "display: none;" : null)">
+        <DxGrid Data="@(ubicaciones ?? [])" KeyFieldName="IdCamion" CssClass="w-100" PageSize="20" AllowSort="true" ShowSearchBox="true" SearchBoxNullText="Buscar camión..." HorizontalScrollBarMode="ScrollBarMode.Auto" style="@(cargando || ubicaciones is null ? "display: none;" : null)">
                 <Columns>
-                    <DxGridDataColumn Caption="Mapa" Width="50px" AllowSort="false" TextAlignment="GridTextAlignment.Center">
+                    <DxGridDataColumn Caption="Mapa" Width="5%" MinWidth="50" AllowSort="false" TextAlignment="GridTextAlignment.Center">
                         <CellDisplayTemplate>
                             @{ var item = (UbicacionCamionWialon)context.DataItem; }
                             <a class="btn btn-sm btn-outline-success" href="@ObtenerUrlUnidadWialon(item)" target="_blank" rel="noopener noreferrer" title="Ver esta unidad en Wialon"><i class="oi oi-map-marker"></i></a>
                         </CellDisplayTemplate>
                     </DxGridDataColumn>
                     @* <DxGridDataColumn FieldName="FechaPosicionLocal" Caption="Hora" Width="70px" DisplayFormat="HH:mm" TextAlignment="GridTextAlignment.Center" /> *@
-                    <DxGridDataColumn FieldName="Matricula" Caption="Matrícula" Width="85px" />
-                    <DxGridDataColumn FieldName="IdServicio" Caption="Nº Ser." Width="60px" TextAlignment="GridTextAlignment.Right" />
-                    <DxGridDataColumn FieldName="NombreConductor" Caption="Conductor" Width="150px" />
-                    <DxGridDataColumn FieldName="NombreObra" Caption="Obra" MinWidth="160" />
-                    <DxGridDataColumn FieldName="FaseRuta" Caption="Fase" Width="120px" />
-                    <DxGridDataColumn Caption="Ruta" Width="140px" AllowSort="false">
+                    <DxGridDataColumn FieldName="Matricula" Caption="Matrícula" Width="9%" MinWidth="85" />
+                    <DxGridDataColumn FieldName="IdServicio" Caption="Nº Ser." Width="6%" MinWidth="60" TextAlignment="GridTextAlignment.Right" />
+                    <DxGridDataColumn FieldName="NombreConductor" Caption="Conductor" Width="12%" MinWidth="100" />
+                    <DxGridDataColumn FieldName="NombreObra" Caption="Obra" Width="16%" MinWidth="120" />
+                    <DxGridDataColumn FieldName="FaseRuta" Caption="Fase" Width="11%" MinWidth="100">
+                        <CellDisplayTemplate>
+                            @{ var item = (UbicacionCamionWialon)context.DataItem; }
+                            <span class="@ClaseFaseRuta(item.FaseRuta)">@item.FaseRuta</span>
+                        </CellDisplayTemplate>
+                    </DxGridDataColumn>
+                    <DxGridDataColumn Caption="Ruta" Width="12%" MinWidth="100" AllowSort="false">
                         <CellDisplayTemplate>
                             @{ var item = (UbicacionCamionWialon)context.DataItem; }
                             @if (item.DistanciaRutaMetros.HasValue && item.MinutosViajeRuta.HasValue)
                             {
-                                <span class="@(item.FaseRuta == "Regreso" ? "ruta-regreso" : null)">@((item.DistanciaRutaMetros.Value / 1000d).ToString("N1")) km - @item.MinutosViajeRuta min</span>
+                                <span class="@ClaseFaseRuta(item.FaseRuta)">@((item.DistanciaRutaMetros.Value / 1000d).ToString("N1")) km - @item.MinutosViajeRuta min</span>
                             }
                         </CellDisplayTemplate>
                     </DxGridDataColumn>
-                    <DxGridDataColumn Caption="Restante" Width="140px" AllowSort="false">
+                    <DxGridDataColumn Caption="Restante" Width="12%" MinWidth="100" AllowSort="false">
                         <CellDisplayTemplate>
                             @{ var item = (UbicacionCamionWialon)context.DataItem; }
                             @if (item.DistanciaRestanteMetros.HasValue && item.MinutosViajeRestantes.HasValue)
                             {
-                                <span class="@(item.FaseRuta == "Regreso" ? "ruta-regreso" : null)">@((item.DistanciaRestanteMetros.Value / 1000d).ToString("N1")) km - @item.MinutosViajeRestantes min</span>
+                                <span class="@ClaseFaseRuta(item.FaseRuta)">@((item.DistanciaRestanteMetros.Value / 1000d).ToString("N1")) km - @item.MinutosViajeRestantes min</span>
                             }
                             else if (!string.IsNullOrWhiteSpace(item.ErrorRutaRestante))
                             {
@@ -68,8 +73,8 @@
 @*                  <DxGridDataColumn FieldName="NombreUnidad" Caption="Unidad Wialon" Width="100px" /> *@
 @*                  <DxGridDataColumn FieldName="Latitud" Caption="Latitud" Width="110px" DisplayFormat="N6" TextAlignment="GridTextAlignment.Right" />
                     <DxGridDataColumn FieldName="Longitud" Caption="Longitud" Width="110px" DisplayFormat="N6" TextAlignment="GridTextAlignment.Right" /> *@
-                    <DxGridDataColumn FieldName="VelocidadKmH" Caption="km/h" Width="50px" DisplayFormat="N1" TextAlignment="GridTextAlignment.Right" />
-                    <DxGridDataColumn FieldName="EstadoUnidad" Caption="Estado" Width="100px" />
+                    <DxGridDataColumn FieldName="VelocidadKmH" Caption="km/h" Width="6%" MinWidth="50" DisplayFormat="N1" TextAlignment="GridTextAlignment.Right" />
+                    <DxGridDataColumn FieldName="EstadoUnidad" Caption="Estado" Width="11%" MinWidth="85" />
 @*                  <DxGridDataColumn FieldName="Rumbo" Caption="Rumbo" Width="90px" TextAlignment="GridTextAlignment.Right" /> *@
                 </Columns>
         </DxGrid>
@@ -77,6 +82,13 @@
 </div>
 
 @code {
+    private static string? ClaseFaseRuta(string? fase) => fase switch
+    {
+        "Ruta a Obra" => "ruta-obra",
+        "Ruta a Planta" => "ruta-planta",
+        _ => null
+    };
+
     private List<UbicacionCamionWialon>? ubicaciones;
     private string? errorMessage;
     private bool cargando;

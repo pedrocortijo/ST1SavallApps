@@ -1,5 +1,60 @@
 // MapLibre GL JS - Visor de mapas interactivo de alto rendimiento (WebGL / 3D)
 
+window.buscarDireccionExacta = async (consulta, direccion) => {
+    if (!consulta || !consulta.trim()) return { estado: 'sin_direccion' };
+    try {
+        const respuesta = await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&countrycodes=es&q=' + encodeURIComponent(consulta + ', España') + '&limit=5');
+        if (!respuesta.ok) return { estado: 'error' };
+        const resultados = await respuesta.json();
+        const normalizar = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+        const calle = normalizar(direccion);
+        const candidatos = resultados.filter(r => {
+            if (!calle) return true;
+            const datos = r.address || {};
+            const via = normalizar(datos.road || datos.pedestrian || datos.footway || datos.path || datos.cycleway || '');
+            if (!via) return false;
+            const comunes = new Set(['calle', 'avenida', 'avda', 'camino', 'carretera', 'paseo', 'plaza', 'callejon', 'ronda', 'pasaje', 'del', 'las', 'los', 'una']);
+            const palabras = via.split(' ').filter(x => x.length > 2 && !comunes.has(x));
+            if (!palabras.length || !palabras.every(x => calle.split(' ').includes(x))) return false;
+            const numero = calle.match(/(?:^|\s)(\d+[a-z]?)(?:\s|$)/);
+            return !numero || normalizar(datos.house_number) === numero[1];
+        });
+        const resultado = candidatos[0];
+        if (!resultado) {
+            const opciones = [...resultados];
+            const partes = consulta.split(',').map(p => p.trim()).filter(Boolean);
+            const calleSinNumero = (direccion || '').replace(/\b\d+[a-z]?\b/gi, '').trim();
+            const consultaAlternativa = calleSinNumero && partes.length > 1
+                ? [calleSinNumero, ...partes.slice(1)].join(', ')
+                : partes.slice(1).join(', ');
+            if (consultaAlternativa && normalizar(consultaAlternativa) !== normalizar(consulta)) {
+                await new Promise(resolve => setTimeout(resolve, 1100));
+                const alternativa = await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&countrycodes=es&q=' + encodeURIComponent(consultaAlternativa + ', España') + '&limit=5');
+                if (!alternativa.ok) return { estado: 'error' };
+                opciones.push(...await alternativa.json());
+            }
+            const vistos = new Set();
+            const sugerencias = opciones.filter(r => {
+                const lat = Number(r.lat), lon = Number(r.lon), clave = `${lat},${lon}`;
+                if (!r.display_name || !Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180 || vistos.has(clave)) return false;
+                vistos.add(clave); return true;
+            }).slice(0, 5).map(r => {
+                const a = r.address || {};
+                const via = a.road || a.pedestrian || a.footway || a.path || a.cycleway || '';
+                const direccion = [via, a.house_number].filter(Boolean).join(', ');
+                const poblacion = a.city || a.town || a.village || a.municipality || a.hamlet || '';
+                const provincia = a.province || a.state_district || a.county || '';
+                const descripcion = [direccion, poblacion, a.postcode, provincia].filter(Boolean).join(', ');
+                return { descripcion: descripcion || 'Ubicación sin dirección detallada', direccion, poblacion, codigoPostal: a.postcode || '', latitud: Number(r.lat), longitud: Number(r.lon) };
+            });
+            return { estado: 'no_encontrada', sugerencias };
+        }
+        const latitud = Number(resultado.lat), longitud = Number(resultado.lon);
+        if (!Number.isFinite(latitud) || !Number.isFinite(longitud) || Math.abs(latitud) > 90 || Math.abs(longitud) > 180) return { estado: 'error' };
+        return { estado: 'encontrada', latitud, longitud };
+    } catch { return { estado: 'error' }; }
+};
+
 window.initializeMapLibreMap = async (elementId, locations, iconUrl, dotNetHelper) => {
     var defaultLat = 38.5789;
     var defaultLon = -0.0996; // Alfaz del Pi por defecto
@@ -152,43 +207,29 @@ window.initializeMapLibreMap = async (elementId, locations, iconUrl, dotNetHelpe
         let loc = locations[i];
 
         // Geocodificación si no tiene coordenadas
-        if ((!loc.lat || !loc.lon || Number(loc.lat) === 0) && loc.address) {
+        if ((loc.lat == null || loc.lon == null || (Number(loc.lat) === 0 && Number(loc.lon) === 0)) && loc.address) {
             try {
                 await delay(1100);
                 if (container && container._maplibreMap !== map) return;
 
-                var response = await fetch('https://nominatim.openstreetmap.org/search?format=json&countrycodes=es&q=' + encodeURIComponent(loc.address + ', España') + '&limit=1');
-                if (response.ok) {
-                    var data = await response.json();
-                    if (container && container._maplibreMap !== map) return;
-
-                    if (data && data.length > 0) {
-                        loc.lat = parseFloat(data[0].lat);
-                        loc.lon = parseFloat(data[0].lon);
-                    } else {
-                        var addressParts = loc.address.split(',').map(part => part.trim()).filter(Boolean);
-                        var fallbackAddress = addressParts.length > 1
-                            ? addressParts.slice(-2).join(', ') + ', España'
-                            : loc.address + ', España';
-                        await delay(1200);
-                        var fallbackResponse = await fetch('https://nominatim.openstreetmap.org/search?format=json&countrycodes=es&q=' + encodeURIComponent(fallbackAddress) + '&limit=1');
-                        if (fallbackResponse.ok) {
-                            var fallbackData = await fallbackResponse.json();
-                            if (fallbackData && fallbackData.length > 0) {
-                                loc.lat = parseFloat(fallbackData[0].lat);
-                                loc.lon = parseFloat(fallbackData[0].lon);
-                            }
-                        }
-                    }
+                const resultado = await window.buscarDireccionExacta(loc.address, loc.direccionExacta);
+                if (container && container._maplibreMap !== map) return;
+                if (resultado.estado === 'encontrada') { loc.lat = resultado.latitud; loc.lon = resultado.longitud; }
+                else if (dotNetHelper && locations.length === 1 && resultado.sugerencias?.length) {
+                    const elegida = await dotNetHelper.invokeMethodAsync('OnSelectGeocodingCandidate', loc.address, resultado.sugerencias);
+                    if (elegida) { loc.lat = elegida.latitud; loc.lon = elegida.longitud; }
+                    else await dotNetHelper.invokeMethodAsync('OnGeocodingFailed', loc.address, resultado.estado);
                 }
+                else if (dotNetHelper) await dotNetHelper.invokeMethodAsync('OnGeocodingFailed', loc.address, resultado.estado);
             } catch (e) {
                 console.error("Error geocodificando dirección: " + loc.address, e);
+                if (dotNetHelper) await dotNetHelper.invokeMethodAsync('OnGeocodingFailed', loc.address, 'error');
             }
         }
 
         if (container && container._maplibreMap !== map) return;
 
-        if (loc.lat && loc.lon && Number(loc.lat) !== 0) {
+        if (loc.lat != null && loc.lon != null && (Number(loc.lat) !== 0 || Number(loc.lon) !== 0)) {
             if (dotNetHelper && locations.length === 1) {
                 try {
                     await dotNetHelper.invokeMethodAsync('OnLocationResolved', Number(loc.lat), Number(loc.lon));

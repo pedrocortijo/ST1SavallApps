@@ -21,6 +21,84 @@ public sealed class CalculoRutaSolicitudService
         GetLatitudObra(solicitud).HasValue &&
         GetLongitudObra(solicitud).HasValue;
 
+    public async Task CalcularCadenaAsync(IReadOnlyList<Solicitud> solicitudes, CancellationToken ct = default)
+    {
+        if (solicitudes.Count == 0) throw new ProveedorRutasException("No hay servicios para calcular.");
+        var ids = solicitudes.Select(s => s.IdSolicitud).ToHashSet();
+        if (ids.Count != solicitudes.Count || ids.Any(id => id <= 0)) throw new ProveedorRutasException("La secuencia contiene servicios repetidos o inválidos.");
+        var tareas = await _context.Tareas.AsNoTracking().ToDictionaryAsync(t => t.IdTarea, ct);
+        var plantas = await _context.Plantas.AsNoTracking().ToDictionaryAsync(p => p.IdPlanta, ct);
+        var duracionOperacion = await ObtenerDuracionOperacionAsync(ct);
+        var cargaPendiente = false;
+        for (var i = 0; i < solicitudes.Count; i++)
+        {
+            var actual = solicitudes[i];
+            var enlazado = actual.IdSolicitudAnteriorViaje.HasValue;
+            if (enlazado && (i == 0 || actual.IdSolicitudAnteriorViaje != solicitudes[i - 1].IdSolicitud))
+                throw new ProveedorRutasException($"El servicio #{actual.IdSolicitud} no sigue al servicio anterior indicado. Revise el orden.");
+            var continua = i + 1 < solicitudes.Count && solicitudes[i + 1].IdSolicitudAnteriorViaje == actual.IdSolicitud;
+            if (!enlazado) cargaPendiente = false;
+            if (!enlazado && !continua)
+            {
+                await CalcularYAplicarAsync(actual, true, ct);
+                continue;
+            }
+            if (!tareas.TryGetValue(actual.IdTipoTarea, out var tarea))
+                throw new ProveedorRutasException($"El servicio #{actual.IdSolicitud} no tiene una tarea válida.");
+            cargaPendiente |= tarea.Recoger1 || tarea.Recoger2;
+            var latObra = GetLatitudObra(actual);
+            var lonObra = GetLongitudObra(actual);
+            if (!latObra.HasValue || !lonObra.HasValue)
+                throw new ProveedorRutasException($"La obra del servicio #{actual.IdSolicitud} no tiene coordenadas.");
+            decimal? latOrigen, lonOrigen;
+            if (enlazado)
+            {
+                latOrigen = GetLatitudObra(solicitudes[i - 1]);
+                lonOrigen = GetLongitudObra(solicitudes[i - 1]);
+            }
+            else
+            {
+                if (!actual.IdPlantaOrigen.HasValue) throw new ProveedorRutasException($"Seleccione la central de origen del servicio #{actual.IdSolicitud}.");
+                var origen = GetPlanta(plantas, actual.IdPlantaOrigen.Value, "origen");
+                latOrigen = origen.Latitud; lonOrigen = origen.Longitud;
+            }
+            if (!latOrigen.HasValue || !lonOrigen.HasValue)
+                throw new ProveedorRutasException($"El origen del servicio #{actual.IdSolicitud} no tiene coordenadas.");
+            var entrada = await _mapboxDirections.CalcularTramoAsync(latOrigen.Value, lonOrigen.Value, latObra.Value, lonObra.Value, false, ct);
+            ResultadoTramoRuta? descargaTramo = null, regresoTramo = null;
+            Planta? descarga = null, regreso = null;
+            if (!continua)
+            {
+                if (cargaPendiente)
+                {
+                    if (!actual.IdPlantaDescarga.HasValue) throw new ProveedorRutasException($"Seleccione una planta de descarga para el último servicio #{actual.IdSolicitud} de la cadena.");
+                    descarga = GetPlanta(plantas, actual.IdPlantaDescarga.Value, "reciclaje");
+                    descargaTramo = await _mapboxDirections.CalcularTramoAsync(latObra.Value, lonObra.Value, descarga.Latitud!.Value, descarga.Longitud!.Value, false, ct);
+                }
+                if (!actual.IdPlantaRegreso.HasValue) throw new ProveedorRutasException($"Seleccione la central de regreso del último servicio #{actual.IdSolicitud} de la cadena.");
+                regreso = GetPlanta(plantas, actual.IdPlantaRegreso.Value, "regreso");
+                regresoTramo = await _mapboxDirections.CalcularTramoAsync(descarga?.Latitud ?? latObra.Value, descarga?.Longitud ?? lonObra.Value, regreso.Latitud!.Value, regreso.Longitud!.Value, false, ct);
+            }
+            actual.LatitudOrigen = latOrigen; actual.LongitudOrigen = lonOrigen;
+            actual.LatitudObra = latObra; actual.LongitudObra = lonObra;
+            actual.LatitudDescarga = descarga?.Latitud; actual.LongitudDescarga = descarga?.Longitud;
+            actual.LatitudRegreso = regreso?.Latitud; actual.LongitudRegreso = regreso?.Longitud;
+            actual.DistanciaOrigenObraMetros = entrada.DistanciaMetros;
+            actual.DistanciaObraDescargaMetros = descargaTramo?.DistanciaMetros ?? 0;
+            actual.DistanciaDescargaRegresoMetros = regresoTramo?.DistanciaMetros ?? 0;
+            actual.MinutosOrigenObra = AMinutos(entrada.DuracionSegundos);
+            actual.MinutosObraDescarga = descargaTramo.HasValue ? AMinutos(descargaTramo.Value.DuracionSegundos) : 0;
+            actual.MinutosDescargaRegreso = regresoTramo.HasValue ? AMinutos(regresoTramo.Value.DuracionSegundos) : 0;
+            actual.DistanciaTotalMetros = actual.DistanciaOrigenObraMetros.GetValueOrDefault() + actual.DistanciaObraDescargaMetros.GetValueOrDefault() + actual.DistanciaDescargaRegresoMetros.GetValueOrDefault();
+            actual.DuracionViajeMinutos = actual.MinutosOrigenObra.GetValueOrDefault() + actual.MinutosObraDescarga.GetValueOrDefault() + actual.MinutosDescargaRegreso.GetValueOrDefault();
+            actual.DuracionOperacionMinutos = duracionOperacion;
+            actual.DuracionPlanificadaMinutos = actual.DuracionViajeMinutos + duracionOperacion;
+            actual.DuracionModificadaManualmente = false;
+            actual.FechaCalculoRuta = DateTime.UtcNow;
+            actual.ProveedorCalculoRuta = "OSRM / MapLibre Routing";
+        }
+    }
+
     public async Task<CalculoRutaSolicitudResultado> CalcularYAplicarAsync(
         Solicitud solicitud,
         bool forzarActualizacion = false,

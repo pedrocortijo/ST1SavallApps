@@ -5,6 +5,7 @@ namespace ST1Savall.Shared.Data;
 /// <summary>Datos controlados para la cabecera y la única línea de un albarán de venta.</summary>
 public class AlbaranVentaEdicion
 {
+    public bool PdfGenerado { get; set; }
     [Required, MaxLength(2)] public string Empresa { get; set; } = string.Empty;
     [Required, MaxLength(10)] public string Numero { get; set; } = string.Empty;
     [Required, MaxLength(2)] public string Serie { get; set; } = string.Empty;

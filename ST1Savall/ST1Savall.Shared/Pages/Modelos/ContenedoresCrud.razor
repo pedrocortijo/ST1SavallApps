@@ -176,19 +176,15 @@
                             <CellDisplayTemplate>
                                 @{
                                     var cont = (Contenedor)context.DataItem;
-                                    var sol = ObtenerSolicitudEntregaActual(cont.NumSerie);
+                                    var mapsUrl = GetMapsUrlParaContenedor(cont);
                                     <div class="d-flex align-items-center justify-content-between gap-2">
                                         <span>@cont.ObraActual</span>
-                                        @if (sol != null)
+                                        @if (!string.IsNullOrEmpty(mapsUrl))
                                         {
-                                            var mapsUrl = GetMapsUrl(cont, sol);
-                                            @if (!string.IsNullOrEmpty(mapsUrl))
-                                            {
                                                 <a href="@mapsUrl" class="btn btn-sm btn-outline-success p-1 d-inline-flex align-items-center justify-content-center shadow-sm" 
                                                    style="width: 28px; height: 28px;" title="Ver en Mapa" @onclick:stopPropagation>
                                                     <i class="oi oi-map-marker" style="font-size: 0.85rem;"></i>
                                                 </a>
-                                            }
                                         }
                                     </div>
                                 }
@@ -213,7 +209,10 @@
                             <DxFormLayoutItem Caption="Número de Serie" ColSpanMd="4">
                                 <DxTextBox @bind-Text="@cont.NumSerie" />
                             </DxFormLayoutItem>
-                            <DxFormLayoutItem Caption="Tipo de Contenedor" ColSpanMd="8">
+                            <DxFormLayoutItem Caption="Obra y cliente" ColSpanMd="8">
+                                <textarea class="form-control" rows="2" readonly>@DescripcionObraYCliente(cont)</textarea>
+                            </DxFormLayoutItem>
+                            <DxFormLayoutItem Caption="Tipo de Contenedor" ColSpanMd="8" BeginRow="true">
                                 <DxComboBox Data="@tipos"
                                             TextFieldName="Descripcion"
                                             ValueFieldName="IdTipo"
@@ -405,7 +404,25 @@
                 foreach (var cont in contenedores)
                 {
                     var sol = ObtenerSolicitudEntregaActual(cont.NumSerie);
-                    if (sol != null)
+                    if (string.Equals(cont.EstadoFisico, "Disponible", StringComparison.OrdinalIgnoreCase))
+                    {
+                        cont.ObraActual = "En Almacén";
+                    }
+                    else if (!string.Equals(cont.EstadoFisico, "Entregado", StringComparison.OrdinalIgnoreCase))
+                    {
+                        cont.ObraActual = "-";
+                    }
+                    else if (cont.IdObraAsignada is int idObra)
+                    {
+                        cont.ObraActual = obras?.FirstOrDefault(o => o.IdObra == idObra)?.Descripcion ?? $"Obra {idObra}";
+                    }
+                    else if (cont.IdSolicitudAsignada is int idSolicitud)
+                    {
+                        cont.ObraActual = sol?.IdSolicitud == idSolicitud
+                            ? sol.NombreObra ?? sol.NombreCliente ?? $"Solicitud {idSolicitud}"
+                            : $"Solicitud {idSolicitud}";
+                    }
+                    else if (sol != null && !string.Equals(cont.EstadoFisico, "Disponible", StringComparison.OrdinalIgnoreCase))
                     {
                         cont.ObraActual = sol.NombreObra ?? "Obra sin nombre";
                     }
@@ -573,7 +590,7 @@
 
         return solicitudesConContenedores
             .Where(s => CoincideNumeroSerie(s.CodigoEntrega, numeroSerie) ||
-                        CoincideNumeroSerie(s.CodigoAmbosEntrega, numeroSerie))
+                        CoincideNumeroSerie(s.CodigoAmbosEntrega, numeroSerie) || CoincideNumeroSerie(s.Codigo3Entrega, numeroSerie) || CoincideNumeroSerie(s.Codigo4Entrega, numeroSerie))
             .OrderByDescending(s => s.FechaTarea ?? s.FechaSolicitud ?? DateTime.MinValue)
             .ThenByDescending(s => s.IdSolicitud)
             .FirstOrDefault();
@@ -582,7 +599,61 @@
     private static bool CoincideNumeroSerie(string? codigo, string numeroSerie) =>
         string.Equals(codigo?.Trim(), numeroSerie.Trim(), StringComparison.OrdinalIgnoreCase);
 
-    private string GetMapsUrl(Contenedor cont, Solicitud sol)
+    private string? NombreObraAsignada(Contenedor contenedor)
+    {
+        if (contenedor.IdObraAsignada is int idObra)
+        {
+            var obra = obras?.FirstOrDefault(o => o.IdObra == idObra);
+            return obra is null ? $"Obra {idObra}" : $"{obra.Codigo} - {obra.Descripcion}";
+        }
+        if (string.Equals(contenedor.EstadoFisico, "Disponible", StringComparison.OrdinalIgnoreCase)) return null;
+        return ObtenerSolicitudEntregaActual(contenedor.NumSerie)?.NombreObra;
+    }
+
+    private Obra? ObtenerObraAsignada(Contenedor contenedor)
+    {
+        if (contenedor.IdObraAsignada is int idObra)
+            return obras?.FirstOrDefault(o => o.IdObra == idObra);
+        if (string.Equals(contenedor.EstadoFisico, "Disponible", StringComparison.OrdinalIgnoreCase)) return null;
+        var solicitud = ObtenerSolicitudEntregaActual(contenedor.NumSerie);
+        return solicitud is null ? null : obras?.FirstOrDefault(o => o.IdObra == solicitud.IdCliente);
+    }
+
+    private string DescripcionObraYCliente(Contenedor contenedor)
+    {
+        if (string.Equals(contenedor.EstadoFisico, "Disponible", StringComparison.OrdinalIgnoreCase)) return "En Almacén";
+        if (!string.Equals(contenedor.EstadoFisico, "Entregado", StringComparison.OrdinalIgnoreCase)) return "-";
+        var obra = ObtenerObraAsignada(contenedor);
+        if (obra is null) return NombreObraAsignada(contenedor) ?? "Sin obra asignada";
+        var identificacion = string.Join(" · ", new[] { obra.Codigo, obra.Descripcion }
+            .Where(valor => !string.IsNullOrWhiteSpace(valor)).Select(valor => valor!.Trim()));
+        return string.IsNullOrWhiteSpace(obra.NombreCliente) ? identificacion : $"{identificacion}\n{obra.NombreCliente.Trim()}";
+    }
+
+    private string? GetMapsUrlParaContenedor(Contenedor cont)
+    {
+        if (!string.Equals(cont.EstadoFisico, "Entregado", StringComparison.OrdinalIgnoreCase)) return null;
+        var sol = ObtenerSolicitudEntregaActual(cont.NumSerie);
+        if (cont.IdObraAsignada is int idObra)
+        {
+            var obra = obras?.FirstOrDefault(o => o.IdObra == idObra);
+            if (obra is null) return null;
+            if (sol?.IdCliente != idObra)
+            {
+                sol = new Solicitud { IdCliente = idObra, NombreObra = obra.Descripcion, DireccionCliente = obra.Ubicacion, PoblacionCliente = obra.Poblacion };
+                if (decimal.TryParse(obra.Libre1, NumberStyles.Any, CultureInfo.InvariantCulture, out var latitud)
+                    && decimal.TryParse(obra.Libre2, NumberStyles.Any, CultureInfo.InvariantCulture, out var longitud)
+                    && (latitud != 0 || longitud != 0))
+                {
+                    sol.Latitud = latitud;
+                    sol.Longitud = longitud;
+                }
+            }
+        }
+        return sol is null ? null : GetMapsUrl(cont, sol);
+    }
+
+    private string? GetMapsUrl(Contenedor cont, Solicitud sol)
     {
         double? lat = null;
         double? lon = null;
@@ -619,10 +690,8 @@
             query = ST1Savall.MapHelper.BuildNormalizedQuery(sol.DireccionCliente, sol.PoblacionCliente, null, null);
         }
 
-        if (string.IsNullOrEmpty(query))
-        {
-            query = "Dirección no especificada";
-        }
+        if (string.IsNullOrWhiteSpace(query) && (!lat.HasValue || !lon.HasValue)) return null;
+        query ??= string.Empty;
 
         var latParam = lat.HasValue ? $"&lat={lat.Value.ToString(CultureInfo.InvariantCulture)}" : "";
         var lonParam = lon.HasValue ? $"&lon={lon.Value.ToString(CultureInfo.InvariantCulture)}" : "";

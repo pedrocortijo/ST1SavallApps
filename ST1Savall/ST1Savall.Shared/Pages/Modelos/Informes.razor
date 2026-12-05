@@ -1,5 +1,6 @@
 @page "/servicios/informes"
 @using ST1Savall.Shared.Data
+@using DevExpress.Blazor.PivotTable
 @inject HttpClient Http
 @inject AuthenticationStateProvider AuthStateProvider
 
@@ -123,6 +124,24 @@
                 </div>
             </div>
         </div>
+
+        <div class="card shadow-sm border-0 mt-4" style="border-radius: 12px;">
+            <div class="card-header bg-white border-0 pt-4 px-4 pb-2">
+                <h5 class="fw-bold mb-1 text-dark">Análisis dinámico de solicitudes</h5>
+                <p class="text-muted small mb-0">Arrastre los campos para cambiar filas, columnas y datos.</p>
+            </div>
+            <div class="card-body p-4 pt-2">
+                <DxPivotTable Data="@datosPivot">
+                    <Fields>
+                        <DxPivotTableField Field="@nameof(SolicitudInforme.Estado)" Caption="Estado" Area="@PivotTableArea.Row" AreaIndex="0" />
+                        <DxPivotTableField Field="@nameof(SolicitudInforme.Conductor)" Caption="Conductor" Area="@PivotTableArea.Row" AreaIndex="1" />
+                        <DxPivotTableField Field="@nameof(SolicitudInforme.FechaServicio)" Caption="Año" GroupInterval="@PivotTableGroupInterval.DateYear" Area="@PivotTableArea.Column" AreaIndex="0" />
+                        <DxPivotTableField Field="@nameof(SolicitudInforme.IdSolicitud)" Caption="Solicitudes" Area="@PivotTableArea.Data" SummaryType="@PivotTableSummaryType.Count" />
+                        <DxPivotTableField Field="@nameof(SolicitudInforme.KgAlbaran)" Caption="Kg gestionados" Area="@PivotTableArea.Data" SummaryType="@PivotTableSummaryType.Sum" CellFormat="n0" />
+                    </Fields>
+                </DxPivotTable>
+            </div>
+        </div>
     }
 </div>
 
@@ -130,6 +149,7 @@
     private List<Solicitud>? solicitudes;
     private List<EstadoSolicitud>? estadosList;
     private List<Operario>? operarios;
+    private List<SolicitudInforme> datosPivot = [];
     private bool loading = true;
     private string? errorMessage;
 
@@ -157,6 +177,7 @@
             solicitudes = await Http.GetFromJsonAsync<List<Solicitud>>("api/solicitudes");
             estadosList = await Http.GetFromJsonAsync<List<EstadoSolicitud>>("api/estadosSolicitud");
             operarios = await Http.GetFromJsonAsync<List<Operario>>("api/operarios");
+            datosPivot = await Http.GetFromJsonAsync<List<SolicitudInforme>>("api/solicitudes/informe") ?? [];
             errorMessage = null;
         }
         catch (Exception ex)
